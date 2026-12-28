@@ -15,7 +15,7 @@ let log;
 
 beforeAll(async () => {
   globalThis.Deno = { env: { get: () => KEY }, serve: (fn) => (handle = fn) };
-  await import('../supabase/functions/nestlink-webhook/index.ts');
+  await import('../supabase/functions/nestlink-webhook-ts/index.ts');
 });
 afterEach(() => vi.restoreAllMocks());
 
