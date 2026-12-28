@@ -19,7 +19,7 @@ const SUPABASE = `
   grant usage on schema auth, storage to anon, authenticated, service_role;
   alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
   alter default privileges in schema public grant execute on functions to anon, authenticated, service_role;
-  create table auth.users (id uuid primary key, raw_user_meta_data jsonb default '{}', phone text, email text);
+  create table auth.users (id uuid primary key, raw_user_meta_data jsonb default '{}', phone text, email text, email_confirmed_at timestamptz);
   create function auth.uid() returns uuid language sql stable as
     $$ select nullif(current_setting('request.uid', true), '')::uuid $$;
   create table storage.buckets (id text primary key, name text, public boolean, file_size_limit bigint, allowed_mime_types text[]);
@@ -309,15 +309,29 @@ describe('staff tools', () => {
     expect(Object.values((await as(REV, `select admin_overview()`))[0])[0].people).toBe(5);
   });
   it('let an admin add and remove people, but not change their own role', async () => {
-    await db.query(`update auth.users set phone = '254711000222' where id = $1`, [CAL]);
-    await set(ADM, '+254 711 000 222', 'reviewer');
+    const setUser = (id, values) => db.query(`update auth.users set ${values} where id = $1`, [id]);
+    await setUser(CAL, `email = 'cal@test.local', email_confirmed_at = now(), phone = null`);
+    await set(ADM, ' Cal@test.local', 'reviewer');
     expect(await as(CAL, `select my_role() as r`)).toEqual([{ r: 'reviewer' }]);
+    await set(ADM, 'cal@test.local', null);
+    expect(await as(CAL, `select my_role() as r`)).toEqual([{ r: null }]);
+    for (const nobody of ['x@test.local', '254999', ''])
+      await expect(set(ADM, nobody, 'admin')).rejects.toThrow(/No account/);
+    await setUser(ADM, `email = 'adm@test.local'`);
+    await expect(set(ADM, 'adm@test.local', null)).rejects.toThrow(/own role/);
+  });
+  it('refuse phone accounts and unconfirmed emails, but can still remove them', async () => {
+    const setUser = (values) => db.query(`update auth.users set ${values} where id = $1`, [CAL]);
+    await setUser(`email = null, email_confirmed_at = null, phone = '254711000222'`);
+    await expect(set(ADM, '+254 711 000 222', 'reviewer')).rejects.toThrow(/confirmed email/);
+    await setUser(`email = 'cal@test.local', email_confirmed_at = now()`);
+    await expect(set(ADM, 'cal@test.local', 'reviewer')).rejects.toThrow(/confirmed email/);
+    await setUser(`email_confirmed_at = null, phone = null`);
+    await expect(set(ADM, 'cal@test.local', 'reviewer')).rejects.toThrow(/confirmed email/);
+    await db.query(`insert into private.staff values ($1, 'reviewer')`, [CAL]);
+    await setUser(`phone = '254711000222'`);
     await set(ADM, '254711000222', null);
     expect(await as(CAL, `select my_role() as r`)).toEqual([{ r: null }]);
-    await expect(set(ADM, '254999', 'admin')).rejects.toThrow(/signed in/);
-    await expect(set(ADM, '', 'admin')).rejects.toThrow(/signed in/);
-    await db.query(`update auth.users set phone = '254711000333' where id = $1`, [ADM]);
-    await expect(set(ADM, '254711000333', null)).rejects.toThrow(/own role/);
   });
 });
 

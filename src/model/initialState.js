@@ -57,11 +57,10 @@ export const INITIAL_STATE = {
   eNote: '',
   eDate: '',
   eErr: '',
-  acct: null, // phone, code, details or unverified
+  acct: null, // phone (sign in), new (create account), details or unverified
   gate: false,
   aPhone: '',
-  aTo: '',
-  aCode: '',
+  aId: '',
   aName: '',
   aHome: null,
   aErr: '',

@@ -156,10 +156,15 @@ export function toPhone(text) {
   return m ? `+254${m[1]}` : null;
 }
 
-export const sendCode = async (phone) =>
-  ok(await supabase.auth.signInWithOtp({ phone, options: { channel: 'whatsapp' } }));
-export const checkCode = async (phone, token) =>
-  ok(await supabase.auth.verifyOtp({ phone, token, type: 'sms' })).user;
+// The national ID number is the account's PIN. Supabase keeps only a scrambled (hashed) form of it.
+export const signIn = async (phone, idNumber) =>
+  ok(await supabase.auth.signInWithPassword({ phone, password: idNumber })).user;
+export async function createAccount(phone, idNumber) {
+  const { user, session } = ok(await supabase.auth.signUp({ phone, password: idNumber }));
+  // No session means Supabase is waiting for a text-message code, which this app does not use.
+  if (!session) throw new Error('phone provider needs confirmations off');
+  return user;
+}
 export const signOut = async () => ok(await supabase.auth.signOut({ scope: 'local' }));
 
 export async function saveProfile(userId, name, home) {
@@ -245,11 +250,12 @@ export function explain(error) {
   if (/90 days/.test(text)) return text;
   if (/rate limit|only request this after|too many/i.test(text))
     return 'Too many tries. Wait a minute, then try again.';
-  if (/expired|invalid.*(token|otp)|token.*invalid/i.test(text)) return 'That code is wrong or has expired.';
-  if (/phone.*(disabled|provider)|unsupported phone/i.test(text))
-    return 'WhatsApp sign-in is not switched on yet.';
-  if (/sending|sms|whatsapp/i.test(text))
-    return 'The code could not be sent. Check the number and try again.';
+  if (error?.code === 'invalid_credentials' || /invalid login/i.test(text))
+    return 'That phone number and ID number do not match an account. Check both, or create an account.';
+  if (['user_already_exists', 'phone_exists'].includes(error?.code) || /already registered/i.test(text))
+    return 'That phone number already has an account. Sign in instead.';
+  if (/phone.*(disabled|provider|signups)|unsupported phone|sms|confirmation/i.test(text))
+    return 'Accounts are not switched on yet. Please try again later.';
   if (/mime|size/i.test(text)) return 'That file cannot be used. Send a JPG, PNG, WebP or PDF up to 10 MB.';
   if (/fetch|network|load failed/i.test(text)) return 'No connection. Check your internet and try again.';
   return 'Something went wrong. Please try again.';

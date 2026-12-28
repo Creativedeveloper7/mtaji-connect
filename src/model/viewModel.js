@@ -817,8 +817,9 @@ export function buildView(app) {
       Object.assign(onOff(t[0] === ftab), { label: t[1], pick: () => app.setState({ ftab: t[0] }) }),
     ),
   };
-  const step = s.acct;
-  const openAcct = (to) => () => app.setState({ acct: to, gate: false, aErr: '', aCode: '' });
+  const step = s.acct,
+    isEntry = step === 'phone' || step === 'new';
+  const openAcct = (to) => () => app.setState({ acct: to, gate: false, aErr: '', aId: '' });
   const editProfile = () =>
     app.setState({
       acct: 'details',
@@ -840,7 +841,7 @@ export function buildView(app) {
     avBg: mine ? 'var(--green)' : 'var(--surface2)',
     avFg: mine ? '#ffffff' : 'var(--muted)',
     note: !mine
-      ? 'Sign in with WhatsApp to register for polls and like posts.'
+      ? 'Sign in or create an account to register for polls and like posts.'
       : mine.verified
         ? 'You can vote, comment and validate in ' +
           (mine.home ? mine.home.ward + ', ' + mine.home.cons : 'your area') +
@@ -851,19 +852,12 @@ export function buildView(app) {
     logout: () => app.run(() => api.signOut()),
   };
   const AC = {
-    phone: [
+    phone: ['Account', 'Sign In', 'Use your phone number and your national ID number.', 'Sign In'],
+    new: [
       'Account',
-      'Sign In With WhatsApp',
-      'We send a 6-digit code to your WhatsApp. New here? This also creates your account.',
-      'Send Code',
-    ],
-    code: [
-      'Account',
-      'Enter Your Code',
-      'Sent on WhatsApp to ' + s.aTo + '.',
-      'Continue',
-      'Use Another Number',
-      'phone',
+      'Create Your Account',
+      'Your national ID number is your PIN. You need it each time you sign in.',
+      'Create Account',
     ],
     details: [
       'Your profile',
@@ -880,19 +874,12 @@ export function buildView(app) {
   }[step] || ['', '', '', ''];
   const acGo = () => {
     if (s.busy) return;
-    if (step === 'phone') {
-      const to = api.toPhone(s.aPhone);
-      if (!to) return fail('Enter a valid phone number, like 0712 345 678.');
-      return app.run(
-        () => api.sendCode(to),
-        () => app.setState({ acct: 'code', aTo: to, aCode: '', aErr: '' }),
-        'aErr',
-      );
-    }
-    if (step === 'code') {
-      const code = s.aCode.replace(/\D/g, '');
-      if (code.length !== 6) return fail('Enter the 6-digit code.');
-      return app.signIn(s.aTo, code);
+    if (isEntry) {
+      const phone = api.toPhone(s.aPhone),
+        id = s.aId.replace(/\s/g, '');
+      if (!phone) return fail('Enter a valid phone number, like 0712 345 678.');
+      if (!/^\d{6,9}$/.test(id)) return fail('Enter your national ID number, digits only.');
+      return app.enter(step === 'new' ? api.createAccount : api.signIn, phone, id);
     }
     if (step === 'details') {
       const name = s.aName.trim();
@@ -911,21 +898,21 @@ export function buildView(app) {
     title: AC[1],
     sub: AC[2],
     cta: s.busy ? 'One Moment\u2026' : AC[3],
-    altLabel: AC[4],
-    hasAlt: !!AC[5],
-    alt: openAcct(AC[5]),
+    altLabel: step === 'new' ? 'I Already Have An Account' : 'New Here? Create An Account',
+    hasAlt: isEntry,
+    alt: () => app.setState({ acct: step === 'new' ? 'phone' : 'new', aErr: '' }),
     go: acGo,
-    close: () => app.setState({ acct: null, gate: false, aErr: '', aCode: '' }),
-    gate: !!s.gate && step === 'phone',
-    isPhone: step === 'phone',
-    isCode: step === 'code',
+    close: () => app.setState({ acct: null, gate: false, aErr: '', aId: '' }),
+    gate: !!s.gate && isEntry,
+    isEntry: isEntry,
+    isNew: step === 'new',
     isDetails: step === 'details',
     name: s.aName,
     phone: s.aPhone,
-    code: s.aCode,
+    idNo: s.aId,
     onName: set1('aName'),
     onPhone: set1('aPhone'),
-    onCode: set1('aCode'),
+    onIdNo: set1('aId'),
     home: step === 'details' ? placePickers(s.aHome, (at) => app.setState({ aHome: at, aErr: '' })) : [],
     hasErr: !!s.aErr,
     err: s.aErr,
@@ -935,7 +922,7 @@ export function buildView(app) {
         ? 'Your home area decides which races you can vote in.'
         : step === 'unverified'
           ? ''
-          : 'Your number is used only to sign you in. It is never shown to anyone.',
+          : 'We never show your phone or ID number to anyone. Do not share your ID number with people you do not trust.',
   };
   const qq = q.toLowerCase();
   if (!app._places) {

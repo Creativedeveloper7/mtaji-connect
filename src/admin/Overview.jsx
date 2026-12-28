@@ -58,15 +58,16 @@ export function Team() {
     <>
       <section className="card">
         <h2>Add Someone</h2>
-        <p className="muted">They must have signed in once, here or in the app.</p>
+        <p className="muted">
+          Create their account first in Supabase, under Authentication &gt; Users, with an email and password.
+        </p>
         <Form
           key={from.data?.length}
           fields={[
             {
               name: 'contact',
-              label: 'Phone or email they sign in with',
-              placeholder: '+254712345678',
-              hint: 'Write phone numbers with the country code.',
+              label: 'Their email',
+              type: 'email',
               required: true,
             },
             { name: 'role', label: 'Role', options: ROLES },

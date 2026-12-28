@@ -121,28 +121,29 @@ export default function AccountSheet({ v }) {
             Sign in first to take part.
           </p>
         )}
-        {v.ac.isPhone && (
-          <Field
-            label="WhatsApp number"
-            type="tel"
-            inputMode="tel"
-            autoComplete="tel"
-            placeholder="07XX XXX XXX"
-            value={v.ac.phone}
-            onChange={v.ac.onPhone}
-          />
-        )}
-        {v.ac.isCode && (
-          <Field
-            label="6-digit code"
-            type="text"
-            inputMode="numeric"
-            autoComplete="one-time-code"
-            maxLength={6}
-            placeholder="000000"
-            value={v.ac.code}
-            onChange={v.ac.onCode}
-          />
+        {v.ac.isEntry && (
+          <>
+            <Field
+              label="Phone number"
+              type="tel"
+              inputMode="tel"
+              autoComplete="username"
+              placeholder="07XX XXX XXX"
+              value={v.ac.phone}
+              onChange={v.ac.onPhone}
+            />
+            {/* Shown while creating an account, so a typing mistake is easy to spot. */}
+            <Field
+              label="National ID number"
+              type={v.ac.isNew ? 'text' : 'password'}
+              inputMode="numeric"
+              autoComplete={v.ac.isNew ? 'off' : 'current-password'}
+              maxLength={12}
+              placeholder="Your ID number"
+              value={v.ac.idNo}
+              onChange={v.ac.onIdNo}
+            />
+          </>
         )}
         {v.ac.isDetails && (
           <>

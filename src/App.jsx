@@ -104,18 +104,18 @@ export default class App extends Component {
     await this.refresh();
   };
 
-  /** Check the WhatsApp code. Someone new is then asked for their name and home area. */
-  signIn = async (phone, code) => {
+  /** Sign in or create an account. Someone new is then asked for their name and home area. */
+  enter = async (how, phone, idNumber) => {
     this.setState({ busy: true });
     try {
-      this._user = await api.checkCode(phone, code);
+      this._user = await how(phone, idNumber);
       const mine = await api.loadMine(this._user);
       const isNew = !mine.home;
       this.setState((s) => ({
         busy: false,
         mine,
         gate: false,
-        aCode: '',
+        aId: '',
         acct: isNew ? 'details' : null,
         aName: '',
         aHome: s.loc,

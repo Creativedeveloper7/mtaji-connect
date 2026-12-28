@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import App from '../src/App.jsx';
 import * as api from '../src/data/api.js';
 import PLACES from '../src/data/places.json';
@@ -66,11 +66,9 @@ const open = async (seat) => {
   click('Get Started');
 };
 const signIn = async () => {
-  type('WhatsApp number', '0700 000 000');
-  click('Send Code');
-  await screen.findByLabelText('6-digit code');
-  type('6-digit code', '123456');
-  click('Continue');
+  type('Phone number', '0700 000 000');
+  type('National ID number', '1234 5678');
+  click('Sign In', within(screen.getByRole('dialog', { name: 'Account' })));
 };
 
 beforeEach(() => {
@@ -80,7 +78,8 @@ beforeEach(() => {
   api.loadRaces.mockImplementation(async () => ({ races: RACES(), trending: [2] }));
   api.onUser.mockImplementation(() => () => {});
   api.searchCandidates.mockResolvedValue([]);
-  api.checkCode.mockResolvedValue({ id: 'u1' });
+  api.signIn.mockResolvedValue({ id: 'u1' });
+  api.createAccount.mockResolvedValue({ id: 'u1' });
   api.loadMine.mockResolvedValue(MINE);
 });
 afterEach(cleanup);
@@ -153,20 +152,20 @@ describe('main path', () => {
 });
 
 describe('taking part', () => {
-  it('asks for a WhatsApp code first, then needs two taps to vote', async () => {
+  it('asks for sign-in first, then needs two taps to vote', async () => {
     await open('Governor');
     click('Polls');
     click('Vote Caro');
     expect(screen.getByRole('dialog').textContent).toContain('Sign in first to take part.');
     await signIn();
-    expect(api.sendCode).toHaveBeenCalledWith('+254700000000');
+    expect(api.signIn).toHaveBeenCalledWith('+254700000000', '12345678');
     await vi.waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
 
     click('Vote Caro');
     expect(api.votePoll).not.toHaveBeenCalled();
     click('Confirm Caro');
     expect(api.votePoll).toHaveBeenCalledWith(9, 2, 3);
-    expect(JSON.stringify({ ...localStorage })).not.toMatch(/700000000|123456/);
+    expect(JSON.stringify({ ...localStorage })).not.toMatch(/700000000|1234/);
   });
 
   it('asks someone new for their name and home, and does not let them vote before an ID check', async () => {
@@ -174,7 +173,14 @@ describe('taking part', () => {
     await open('Governor');
     click('Polls');
     click('Vote Caro');
-    await signIn();
+    click('New Here? Create An Account');
+    type('Phone number', '0700000000');
+    type('National ID number', '12a');
+    click('Create Account');
+    expect(screen.getByRole('alert').textContent).toContain('Enter your national ID number');
+    type('National ID number', '12345678');
+    click('Create Account');
+    expect(api.createAccount).toHaveBeenCalledWith('+254700000000', '12345678');
     await screen.findByLabelText('Full name');
     type('Full name', 'New Person');
     type('Home constituency', 'Langata');
@@ -188,13 +194,13 @@ describe('taking part', () => {
     expect(api.votePoll).not.toHaveBeenCalled();
   });
 
-  it('shows why a code was refused', async () => {
-    api.checkCode.mockRejectedValue({ code: 'otp_expired', message: 'Token has expired or is invalid' });
+  it('shows why sign-in was refused', async () => {
+    api.signIn.mockRejectedValue({ code: 'invalid_credentials', message: 'Invalid login credentials' });
     await open('Governor');
     click('Polls');
     click('Vote Caro');
     await signIn();
-    expect((await screen.findByRole('alert')).textContent).toBe('That code is wrong or has expired.');
+    expect((await screen.findByRole('alert')).textContent).toContain('do not match an account');
   });
 });
 

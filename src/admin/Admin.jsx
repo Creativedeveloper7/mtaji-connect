@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { checkCode, explain as explainSignIn, onUser, sendCode, signOut, toPhone } from '../data/api.js';
+import { onUser, signOut } from '../data/api.js';
 import { must, supabase, useLoad } from './data.js';
 import { Form, Problem } from './ui.jsx';
 import Candidate from './Candidate.jsx';
@@ -39,83 +39,24 @@ const Brand = () => (
 );
 
 function SignIn() {
-  const [way, setWay] = useState('whatsapp');
-  const [phone, setPhone] = useState(null);
-  const friendly = async (job) => {
-    try {
-      await job();
-    } catch (error) {
-      throw new Error(explainSignIn(error));
-    }
-  };
   return (
     <main className="signin card">
       <Brand />
       <h1>Staff Sign In</h1>
-      {way === 'email' ? (
-        <Form
-          key="email"
-          fields={[
-            { name: 'email', label: 'Email', type: 'email', autoComplete: 'username', required: true },
-            {
-              name: 'password',
-              label: 'Password',
-              type: 'password',
-              autoComplete: 'current-password',
-              required: true,
-            },
-          ]}
-          submit="Sign In"
-          save={(v) => must(supabase.auth.signInWithPassword(v))}
-        />
-      ) : phone ? (
-        <Form
-          key="code"
-          fields={[
-            {
-              name: 'code',
-              label: 'Code from WhatsApp',
-              hint: `Sent to ${phone}`,
-              inputMode: 'numeric',
-              autoComplete: 'one-time-code',
-              required: true,
-            },
-          ]}
-          submit="Sign In"
-          cancel={() => setPhone(null)}
-          save={(v) => friendly(() => checkCode(phone, v.code))}
-        />
-      ) : (
-        <Form
-          key="phone"
-          fields={[
-            {
-              name: 'phone',
-              label: 'WhatsApp number',
-              type: 'tel',
-              autoComplete: 'tel',
-              placeholder: '07XX XXX XXX',
-              required: true,
-            },
-          ]}
-          submit="Send Code"
-          save={async (v) => {
-            const to = toPhone(v.phone);
-            if (!to) throw new Error('Enter a valid phone number, like 0712 345 678.');
-            await friendly(() => sendCode(to));
-            setPhone(to);
-          }}
-        />
-      )}
-      <button
-        className="link"
-        onClick={() => {
-          setPhone(null);
-          setWay(way === 'email' ? 'whatsapp' : 'email');
-        }}
-      >
-        {way === 'email' ? 'Use WhatsApp instead' : 'Use email and password instead'}
-      </button>
+      <Form
+        fields={[
+          { name: 'email', label: 'Email', type: 'email', autoComplete: 'username', required: true },
+          {
+            name: 'password',
+            label: 'Password',
+            type: 'password',
+            autoComplete: 'current-password',
+            required: true,
+          },
+        ]}
+        submit="Sign In"
+        save={(v) => must(supabase.auth.signInWithPassword(v))}
+      />
     </main>
   );
 }

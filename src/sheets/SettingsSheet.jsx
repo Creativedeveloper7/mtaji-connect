@@ -144,7 +144,7 @@ export default function SettingsSheet({ v }) {
                   color: '#ffffff',
                 }}
               >
-                Sign In With WhatsApp
+                Sign In Or Create Account
               </button>
             </div>
           )}
