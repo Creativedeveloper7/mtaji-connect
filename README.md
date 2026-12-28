@@ -40,6 +40,16 @@ There is no server. Treat this as a working front end on sample data.
 Only viewing preferences (area, dark view, auto-switch, followed polls, saved posts) are kept, in the browser.
 Names, phone numbers, PINs and ID numbers are never saved or sent.
 
+## Database
+
+`supabase/migrations/` holds the full Supabase database: places, races, candidates, polls, votes, comments, evidence
+and who may do what. `npm test` runs it on an in-memory Postgres and checks the access rules. The app does not use it
+yet.
+
+- National ID numbers are never stored. `private.identity_checks` keeps a keyed hash, which limits each ID to one account.
+- Votes are private. Only the totals are public.
+- Nothing about a candidate can be published without a source.
+
 ## Credits
 
 Place names: kenya-locations, with data from IEBC and KNBS (CC BY 4.0).

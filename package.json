@@ -17,6 +17,7 @@
     "react-dom": "^19.3.1"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "^0.6.4",
     "@testing-library/react": "^16.3.3",
     "@vitejs/plugin-react": "^6.4.0",
     "jsdom": "^31.3.0",
