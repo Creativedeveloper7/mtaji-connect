@@ -19,7 +19,7 @@ const SUPABASE = `
   grant usage on schema auth, storage to anon, authenticated, service_role;
   alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
   alter default privileges in schema public grant execute on functions to anon, authenticated, service_role;
-  create table auth.users (id uuid primary key, raw_user_meta_data jsonb default '{}');
+  create table auth.users (id uuid primary key, raw_user_meta_data jsonb default '{}', phone text, email text);
   create function auth.uid() returns uuid language sql stable as
     $$ select nullif(current_setting('request.uid', true), '')::uuid $$;
   create table storage.buckets (id text primary key, name text, public boolean, file_size_limit bigint, allowed_mime_types text[]);
@@ -53,7 +53,11 @@ beforeAll(async () => {
     [REV, 'Rev'],
     [ADM, 'Adm'],
   ]) {
-    await db.query(`insert into auth.users values ($1, $2)`, [u, { display_name: n }]);
+    await db.query(`insert into auth.users values ($1, $2, $3)`, [
+      u,
+      { display_name: n },
+      '25470000000' + u.at(-1),
+    ]);
   }
   await db.query(`insert into private.staff values ($1, 'reviewer'), ($2, 'admin')`, [REV, ADM]);
   await as(ANN, `update profiles set ward_id = $1`, [await ward('Kitisuru')]);
@@ -261,6 +265,70 @@ describe('comments and evidence', () => {
     await as(ANN, upload, [`${ANN}/bridge.jpg`]);
     await expect(as(BEN, upload, [`${ANN}/fake.jpg`])).rejects.toThrow(denied);
     expect(await as(BEN, `select * from storage.objects`)).toEqual([]);
+  });
+});
+
+describe('likes', () => {
+  it('counts likes publicly and never lets staff set the number', async () => {
+    const id = await one(`select id from candidate_updates limit 1`);
+    await as(CAL, `insert into reactions (kind, update_id) values ('like', $1)`, [id]);
+    expect(await as(null, `select likes from candidate_updates where id = $1`, [id])).toEqual([{ likes: 1 }]);
+    await as(CAL, `delete from reactions`);
+    expect(await as(null, `select likes from candidate_updates where id = $1`, [id])).toEqual([{ likes: 0 }]);
+    await expect(as(ADM, `update candidate_updates set likes = 99`)).rejects.toThrow(denied);
+    await expect(as(ADM, `update polls set likes = 99`)).rejects.toThrow(denied);
+  });
+});
+
+describe('withdrawing evidence', () => {
+  it('works for the sender until it is reviewed', async () => {
+    const left = () => one(`select count(*)::int from evidence`);
+    await as(BEN, `delete from evidence`);
+    expect(await left()).toBe(1);
+    await as(REV, `update evidence set status = 'accepted'`);
+    await as(ANN, `delete from evidence`);
+    expect(await left()).toBe(1);
+    await as(REV, `update evidence set status = 'pending'`);
+    await as(ANN, `delete from storage.objects`);
+    expect(await one(`select count(*)::int from storage.objects`)).toBe(1);
+    await as(ANN, `delete from evidence`);
+    await as(ANN, `delete from storage.objects`);
+    expect(await one(`select count(*)::int from storage.objects`)).toBe(0);
+  });
+});
+
+describe('staff tools', () => {
+  const set = (u, contact, role) => as(u, `select set_staff($1, $2)`, [contact, role]);
+  it('are closed to everyone else', async () => {
+    expect(await as(ANN, `select my_role() as r`)).toEqual([{ r: null }]);
+    for (const call of ['staff_list()', 'admin_overview()', `set_staff('254700000000c', 'admin')`]) {
+      await expect(as(ANN, `select ${call}`)).rejects.toThrow(/admin|Staff/);
+      await expect(as(null, `select ${call}`)).rejects.toThrow(denied);
+    }
+    await expect(as(REV, `select staff_list()`)).rejects.toThrow(/admin/);
+    expect(Object.values((await as(REV, `select admin_overview()`))[0])[0].people).toBe(5);
+  });
+  it('let an admin add and remove people, but not change their own role', async () => {
+    await db.query(`update auth.users set phone = '254711000222' where id = $1`, [CAL]);
+    await set(ADM, '+254 711 000 222', 'reviewer');
+    expect(await as(CAL, `select my_role() as r`)).toEqual([{ r: 'reviewer' }]);
+    await set(ADM, '254711000222', null);
+    expect(await as(CAL, `select my_role() as r`)).toEqual([{ r: null }]);
+    await expect(set(ADM, '254999', 'admin')).rejects.toThrow(/signed in/);
+    await expect(set(ADM, '', 'admin')).rejects.toThrow(/signed in/);
+    await db.query(`update auth.users set phone = '254711000333' where id = $1`, [ADM]);
+    await expect(set(ADM, '254711000333', null)).rejects.toThrow(/own role/);
+  });
+});
+
+describe('first candidates', () => {
+  it('are published for President with a source each', async () => {
+    const rows = await as(
+      null,
+      `select short_name, source_url from candidates c join races r on r.id = c.race_id where seat = 'president' order by 1`,
+    );
+    expect(rows.map((r) => r.short_name)).toEqual(['Ruto', 'Sifuna']);
+    for (const r of rows) expect(r.source_url).toMatch(/^https:/);
   });
 });
 

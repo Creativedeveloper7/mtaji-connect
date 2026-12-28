@@ -1,7 +1,5 @@
 import Icon from '../components/Icon.jsx';
-import sifunaPhoto from '../assets/candidate-sifuna.jpg';
 import homeCrowd from '../assets/home-crowd.jpg';
-import rutoPhoto from '../assets/candidate-ruto.jpg';
 
 export default function Home({ v }) {
   return (
@@ -232,9 +230,7 @@ export default function Home({ v }) {
             ))}
           </div>
           {v.noMatch && (
-            <p style={{ textAlign: 'center', fontSize: '13px', color: '#e8e8e8' }}>
-              No Match Yet. Showing {v.region} · {v.seatLabel}.
-            </p>
+            <p style={{ textAlign: 'center', fontSize: '13px', color: '#e8e8e8' }}>{v.noMatchText}</p>
           )}
         </div>
         <div
@@ -274,24 +270,9 @@ export default function Home({ v }) {
                     fillOpacity="0.3"
                   />
                 </svg>
-                <div
-                  data-picture-slot=""
-                  style={{
-                    position: 'absolute',
-                    inset: '0',
-                    boxSizing: 'border-box',
-                    padding: '14px 14px 0',
-                    background: 'rgba(255,255,255,0.02)',
-                    color: '#0c0c0c',
-                    fontSize: '11px',
-                    fontWeight: '500',
-                  }}
-                >
-                  Add photo
-                </div>
-                {v.a.hasPhoto && (
+                {v.a.photo && (
                   <img
-                    src={rutoPhoto}
+                    src={v.a.photo}
                     alt=""
                     style={{
                       position: 'absolute',
@@ -376,24 +357,9 @@ export default function Home({ v }) {
                     fillOpacity="0.3"
                   />
                 </svg>
-                <div
-                  data-picture-slot=""
-                  style={{
-                    position: 'absolute',
-                    inset: '0',
-                    boxSizing: 'border-box',
-                    padding: '14px 14px 0',
-                    background: 'rgba(255,255,255,0.02)',
-                    color: '#0c0c0c',
-                    fontSize: '11px',
-                    fontWeight: '500',
-                  }}
-                >
-                  Add photo
-                </div>
-                {v.b.hasPhoto && (
+                {v.b.photo && (
                   <img
-                    src={sifunaPhoto}
+                    src={v.b.photo}
                     alt=""
                     style={{
                       position: 'absolute',

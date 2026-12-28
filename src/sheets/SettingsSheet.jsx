@@ -81,7 +81,7 @@ export default function SettingsSheet({ v }) {
                 color: v.me.stFg,
               }}
             >
-              {v.me.signedIn && (
+              {v.me.verified && (
                 <Icon d="M5 12.500l4.500 4.500L19 7.500" size={12} weight={2.8} style={{ flex: 'none' }} />
               )}
               {v.me.status}
@@ -130,26 +130,8 @@ export default function SettingsSheet({ v }) {
           {v.me.signedOut && (
             <div style={{ display: 'flex', gap: '8px' }}>
               <button
-                className="tap"
-                onClick={v.me.login}
-                style={{
-                  flex: '1',
-                  minWidth: '0',
-                  height: '46px',
-                  borderRadius: '23px',
-                  fontSize: '14px',
-                  fontWeight: '700',
-                  textAlign: 'center',
-                  background: 'rgba(0,0,0,0)',
-                  color: 'var(--text)',
-                  boxShadow: 'inset 0 0 0 1px var(--line)',
-                }}
-              >
-                Log In
-              </button>
-              <button
                 className="tap pos"
-                onClick={v.me.signup}
+                onClick={v.me.login}
                 style={{
                   flex: '1',
                   minWidth: '0',
@@ -162,27 +144,47 @@ export default function SettingsSheet({ v }) {
                   color: '#ffffff',
                 }}
               >
-                Sign Up
+                Sign In With WhatsApp
               </button>
             </div>
           )}
           {v.me.signedIn && (
-            <button
-              className="tap"
-              onClick={v.me.logout}
-              style={{
-                height: '46px',
-                borderRadius: '23px',
-                background: 'rgba(0,0,0,0)',
-                color: 'var(--text)',
-                boxShadow: 'inset 0 0 0 1px var(--line)',
-                fontSize: '14px',
-                fontWeight: '700',
-                textAlign: 'center',
-              }}
-            >
-              Log Out
-            </button>
+            <div style={{ display: 'flex', gap: '8px' }}>
+              <button
+                className="tap"
+                onClick={v.me.edit}
+                style={{
+                  flex: '1',
+                  height: '46px',
+                  borderRadius: '23px',
+                  background: 'rgba(0,0,0,0)',
+                  color: 'var(--text)',
+                  boxShadow: 'inset 0 0 0 1px var(--line)',
+                  fontSize: '14px',
+                  fontWeight: '700',
+                  textAlign: 'center',
+                }}
+              >
+                Edit Profile
+              </button>
+              <button
+                className="tap"
+                onClick={v.me.logout}
+                style={{
+                  flex: '1',
+                  height: '46px',
+                  borderRadius: '23px',
+                  background: 'rgba(0,0,0,0)',
+                  color: 'var(--text)',
+                  boxShadow: 'inset 0 0 0 1px var(--line)',
+                  fontSize: '14px',
+                  fontWeight: '700',
+                  textAlign: 'center',
+                }}
+              >
+                Log Out
+              </button>
+            </div>
           )}
         </div>
         <div

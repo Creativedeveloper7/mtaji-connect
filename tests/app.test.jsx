@@ -1,19 +1,87 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import App from '../src/App.jsx';
+import * as api from '../src/data/api.js';
 import PLACES from '../src/data/places.json';
+import { shapeRace } from '../src/model/races.js';
+
+vi.mock('../src/data/api.js', async (real) => {
+  const actual = await real();
+  const fakes = Object.keys(actual).filter((k) => !['photoUrl', 'toPhone', 'explain'].includes(k));
+  return { ...actual, ...Object.fromEntries(fakes.map((k) => [k, vi.fn(async () => null)])) };
+});
+
+const DAY = 86400000;
+const at = (days) => new Date(Date.now() + days * DAY).toISOString();
+const candidate = (id, name, more) => ({
+  id,
+  full_name: name,
+  short_name: name.split(' ')[0],
+  party: 'Test Party',
+  photo_path: null,
+  candidate_scores: [],
+  candidate_milestones: [],
+  track_records: [],
+  pledges: [],
+  candidate_updates: [],
+  comments: [],
+  candidate_tallies: null,
+  preference_tallies: [],
+  ...more,
+});
+const nairobi = { counties: { name: 'Nairobi' }, constituencies: null, wards: null };
+const RACES = () =>
+  [
+    { id: 1, seat: 'president', candidates: [candidate(1, 'Asha One'), candidate(2, 'Ben Two')], polls: [] },
+    {
+      id: 2,
+      seat: 'governor',
+      ...nairobi,
+      candidates: [candidate(3, 'Caro Three'), candidate(4, 'Dan Four')],
+      polls: [{ id: 9, opens_at: at(-1), closes_at: at(5), likes: 0, poll_tallies: [] }],
+    },
+    { id: 3, seat: 'woman_rep', ...nairobi, candidates: [], polls: [] },
+  ].map((r) => shapeRace(r, api.photoUrl));
+const MINE = {
+  id: 'u1',
+  name: 'Test',
+  verified: true,
+  home: { county: 'Nairobi', cons: 'Westlands', ward: 'Kitisuru' },
+  votes: {},
+  pledges: {},
+  prefs: {},
+  valid: {},
+  likes: {},
+  flags: {},
+  evidence: [],
+  registered: {},
+};
 
 const click = (name, root = screen) => fireEvent.click(root.getAllByRole('button', { name })[0]);
 const type = (label, value) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
-const openCandidates = (seat) => {
+const open = async (seat) => {
   render(<App />);
+  await screen.findAllByText('Asha One');
   if (seat) click(seat);
   click('Get Started');
+};
+const signIn = async () => {
+  type('WhatsApp number', '0700 000 000');
+  click('Send Code');
+  await screen.findByLabelText('6-digit code');
+  type('6-digit code', '123456');
+  click('Continue');
 };
 
 beforeEach(() => {
   localStorage.clear();
+  vi.clearAllMocks();
   Element.prototype.scrollTo = () => {};
+  api.loadRaces.mockImplementation(async () => ({ races: RACES(), trending: [2] }));
+  api.onUser.mockImplementation(() => () => {});
+  api.searchCandidates.mockResolvedValue([]);
+  api.checkCode.mockResolvedValue({ id: 'u1' });
+  api.loadMine.mockResolvedValue(MINE);
 });
 afterEach(cleanup);
 
@@ -24,19 +92,9 @@ describe('places', () => {
   });
 });
 
-describe('demo label', () => {
-  it('stays visible on every screen', () => {
-    openCandidates('Governor');
-    for (const tab of ['Feed', 'Polls', 'Home']) {
-      click(tab);
-      expect(screen.getByRole('note').textContent).toContain('sample figures');
-    }
-  });
-});
-
 describe('main path', () => {
-  it('goes from Home to Candidates to Manifestos', () => {
-    openCandidates('Governor');
+  it('goes from Home to Candidates to Manifestos', async () => {
+    await open('Governor');
     expect(screen.getByText('Campaign milestones')).toBeTruthy();
     click('Manifestos');
     expect(screen.getByRole('dialog').textContent).toContain('Strength index');
@@ -44,61 +102,99 @@ describe('main path', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
-  it('never invents figures for the real presidential candidates', () => {
-    openCandidates();
+  it('never invents figures when nothing has been recorded', async () => {
+    await open();
     const text = document.body.textContent;
     expect(text).toContain('Poll pending');
     expect(text).toContain('Awaiting records');
     expect(text).not.toMatch(/\d+%/);
   });
 
-  it('opens the Woman Rep race for the county', () => {
-    openCandidates('Woman Rep');
+  it('says so when a seat has no candidates', async () => {
+    await open('Woman Rep');
     expect(screen.getByText(/^Woman Rep · Nairobi$/)).toBeTruthy();
-    click('Polls');
-    expect(screen.getByRole('heading', { name: 'Woman Rep Poll' })).toBeTruthy();
+    expect(screen.getAllByText('No Candidate Yet').length).toBeGreaterThan(0);
   });
 
-  it('finds a ward by search', () => {
+  it('finds a ward by search', async () => {
     render(<App />);
     type('Search by name, region or seat', 'kitengela');
     fireEvent.click(screen.getByText(/Ward · Kajiado East/));
     expect(screen.getByRole('button', { name: /Kitengela Ward/ })).toBeTruthy();
   });
 
-  it('opens a poll from Polls and returns with Back', () => {
-    openCandidates('Governor');
+  it('finds a candidate by name', async () => {
+    const [, race] = RACES();
+    api.searchCandidates.mockResolvedValue([{ id: 2, name: 'Caro Three', race }]);
+    render(<App />);
+    type('Search by name, region or seat', 'caro');
+    fireEvent.click(await screen.findByText('Caro Three'));
+    click('Get Started');
+    expect(screen.getByText(/^Governor · Nairobi$/)).toBeTruthy();
+  });
+
+  it('opens a poll from Polls and returns with Back', async () => {
+    await open('Governor');
     click('Polls');
-    click(/^Open MP poll/);
+    click(/^Open Governor poll/);
     click('Back to My Polls');
     expect(screen.getByRole('button', { name: 'Polls' }).getAttribute('aria-pressed')).toBe('true');
   });
+
+  it('offers to try again when nothing loads', async () => {
+    api.loadRaces.mockRejectedValue(new TypeError('Failed to fetch'));
+    render(<App />);
+    expect((await screen.findByRole('alert')).textContent).toContain('Could not load');
+    api.loadRaces.mockImplementation(async () => ({ races: RACES(), trending: [] }));
+    click('Try Again');
+    await screen.findAllByText('Asha One');
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
 });
 
-describe('verified account', () => {
-  it('blocks a vote until the ID step is complete, then allows it', () => {
-    openCandidates('Governor');
+describe('taking part', () => {
+  it('asks for a WhatsApp code first, then needs two taps to vote', async () => {
+    await open('Governor');
     click('Polls');
-    const votes = () => screen.queryAllByRole('radio', { name: /^Vote / });
-    const before = votes().length;
-    fireEvent.click(votes()[0]);
-    expect(screen.getByRole('dialog').textContent).toContain('need a verified account');
+    click('Vote Caro');
+    expect(screen.getByRole('dialog').textContent).toContain('Sign in first to take part.');
+    await signIn();
+    expect(api.sendCode).toHaveBeenCalledWith('+254700000000');
+    await vi.waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
 
-    type('Full name', 'Test Citizen');
-    type('Phone number', '0700000000');
-    type('Create a PIN', '1234');
-    click('Continue');
-    click('Verify My ID');
-    expect(screen.getByRole('dialog').textContent).toContain('Enter the number on your national ID.');
-    type('National ID number', '12345678');
-    fireEvent.click(within(screen.getByRole('dialog')).getByRole('checkbox'));
-    click('Verify My ID');
-    click('Done');
+    click('Vote Caro');
+    expect(api.votePoll).not.toHaveBeenCalled();
+    click('Confirm Caro');
+    expect(api.votePoll).toHaveBeenCalledWith(9, 2, 3);
+    expect(JSON.stringify({ ...localStorage })).not.toMatch(/700000000|123456/);
+  });
 
-    fireEvent.click(votes()[0]);
-    expect(screen.queryByRole('dialog')).toBeNull();
-    expect(votes().length).toBeLessThan(before);
-    expect(JSON.stringify({ ...localStorage })).not.toMatch(/Test Citizen|0700000000|1234/);
+  it('asks someone new for their name and home, and does not let them vote before an ID check', async () => {
+    api.loadMine.mockResolvedValue({ ...MINE, name: 'Citizen', verified: false, home: null });
+    await open('Governor');
+    click('Polls');
+    click('Vote Caro');
+    await signIn();
+    await screen.findByLabelText('Full name');
+    type('Full name', 'New Person');
+    type('Home constituency', 'Langata');
+    click('Save');
+    expect(api.saveProfile.mock.calls[0].slice(0, 2)).toEqual(['u1', 'New Person']);
+    expect(api.saveProfile.mock.calls[0][2].cons).toBe('Langata');
+    await vi.waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+
+    click('Vote Caro');
+    expect(screen.getByRole('dialog').textContent).toContain('ID Checks Are Not Open Yet');
+    expect(api.votePoll).not.toHaveBeenCalled();
+  });
+
+  it('shows why a code was refused', async () => {
+    api.checkCode.mockRejectedValue({ code: 'otp_expired', message: 'Token has expired or is invalid' });
+    await open('Governor');
+    click('Polls');
+    click('Vote Caro');
+    await signIn();
+    expect((await screen.findByRole('alert')).textContent).toBe('That code is wrong or has expired.');
   });
 });
 

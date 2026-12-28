@@ -1,4 +1,5 @@
 import { Component } from 'react';
+import * as api from './data/api.js';
 import { INITIAL_STATE } from './model/initialState.js';
 import { loadPrefs, savePrefs } from './model/storage.js';
 import { buildView } from './model/viewModel.js';
@@ -17,7 +18,7 @@ import EvidenceSheet from './sheets/EvidenceSheet.jsx';
 import AccountSheet from './sheets/AccountSheet.jsx';
 
 const SWITCH_EVERY = 7000;
-const FEED_REFRESH = 6000;
+const REFRESH_EVERY = 60000;
 
 const prefersReducedMotion = () =>
   !!window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -41,19 +42,98 @@ export default class App extends Component {
       this.setSight(v.sight ? 0 : 1, false);
     }, SWITCH_EVERY);
     this._ticker = setInterval(() => {
-      if ((this._view || {}).feed) this.setState((s) => ({ tick: s.tick + 1 }));
-    }, FEED_REFRESH);
+      if (!document.hidden) this.refresh();
+    }, REFRESH_EVERY);
+    this._stop = api.onUser((user) => this.setUser(user));
+    this.refresh();
     window.addEventListener('keydown', this.onKeyDown);
   }
 
-  componentDidUpdate() {
+  componentDidUpdate(_, before) {
     savePrefs(this.state);
+    const { loc, focus } = this.state;
+    const missing = focus && !this.state.live.races.some((r) => r.id === focus);
+    if (loc !== before.loc || (focus !== before.focus && missing)) this.refresh();
   }
 
   componentWillUnmount() {
     clearInterval(this._timer);
     clearInterval(this._ticker);
+    clearTimeout(this._typing);
+    this._stop();
     window.removeEventListener('keydown', this.onKeyDown);
+  }
+
+  /** Load the races on show and, when signed in, this person's own choices. The latest call wins. */
+  refresh = async () => {
+    const turn = (this._turn = (this._turn || 0) + 1);
+    const { loc, focus, follow } = this.state;
+    const ids = Object.keys(follow || {}).filter((id) => follow[id]);
+    try {
+      const [live, mine] = await Promise.all([
+        api.loadRaces(loc, (focus ? [focus, ...ids] : ids).map(Number)),
+        this._user ? api.loadMine(this._user) : null,
+      ]);
+      if (turn === this._turn) this.setState({ live: { status: 'ready', ...live }, mine });
+    } catch {
+      // Keep what is already on screen; only say so if there is nothing to show.
+      if (turn === this._turn)
+        this.setState((s) => ({ live: { ...s.live, status: s.live.races.length ? 'ready' : 'failed' } }));
+    }
+  };
+
+  setUser(user) {
+    if (user?.id === this._user?.id) return;
+    this._user = user;
+    if (!user) this.setState({ mine: null });
+    this.refresh();
+  }
+
+  /** Do something that changes the database, then reload. Errors go to `errKey`, or the notice bar. */
+  run = async (job, then, errKey = 'notice') => {
+    if (this.state.busy) return;
+    this.setState({ busy: true, notice: '' });
+    let failed = null;
+    try {
+      await job();
+    } catch (error) {
+      failed = error;
+    }
+    this.setState({ busy: false, ...(failed && { [errKey]: api.explain(failed) }) });
+    if (!failed && then) then();
+    await this.refresh();
+  };
+
+  /** Check the WhatsApp code. Someone new is then asked for their name and home area. */
+  signIn = async (phone, code) => {
+    this.setState({ busy: true });
+    try {
+      this._user = await api.checkCode(phone, code);
+      const mine = await api.loadMine(this._user);
+      const isNew = !mine.home;
+      this.setState((s) => ({
+        busy: false,
+        mine,
+        gate: false,
+        aCode: '',
+        acct: isNew ? 'details' : null,
+        aName: '',
+        aHome: s.loc,
+      }));
+    } catch (error) {
+      this.setState({ busy: false, aErr: api.explain(error) });
+    }
+  };
+
+  /** Places and seats match as you type; candidates are looked up once typing pauses. */
+  search(q) {
+    this.setState({ q, hits: [] });
+    clearTimeout(this._typing);
+    if (q.trim().length < 2) return;
+    this._typing = setTimeout(async () => {
+      const hits = await api.searchCandidates(q.trim()).catch(() => []);
+      if (this.state.q === q) this.setState({ hits });
+    }, 250);
   }
 
   /** Escape closes the topmost sheet. */
@@ -99,9 +179,12 @@ export default class App extends Component {
     const v = (this.view = buildView(this));
     return (
       <>
-        <p className="demo" role="note">
-          Demo with sample figures. Not real polls or votes.
-        </p>
+        {(v.notice || v.failed) && (
+          <p className="notice" role="alert">
+            {v.notice || 'Could not load. Check your internet.'}
+            <button onClick={v.notice ? v.clearNotice : v.retry}>{v.notice ? 'Close' : 'Try Again'}</button>
+          </p>
+        )}
         <div className={v.themeClass}>
           {v.isHome && <Home v={v} />}
           {v.isCompare && <Candidates v={v} />}

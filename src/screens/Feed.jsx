@@ -148,6 +148,9 @@ export default function Feed({ v }) {
             />
             {v.fv.live}
           </span>
+          {v.fv.pollsEmpty && (
+            <p style={{ fontSize: '13px', lineHeight: '1.4', color: 'var(--muted)' }}>{v.fv.pollsEmpty}</p>
+          )}
           {v.fv.polls.map((fp, i) => (
             <div
               key={i}
@@ -336,19 +339,6 @@ export default function Feed({ v }) {
           <h2 style={{ fontSize: '17px', fontWeight: '700', letterSpacing: '-0.01em' }}>
             Latest In Your Area
           </h2>
-          <span
-            style={{
-              padding: '4px 9px',
-              borderRadius: '999px',
-              fontSize: '11px',
-              fontWeight: '600',
-              whiteSpace: 'nowrap',
-              background: 'var(--surface2)',
-              color: 'var(--muted)',
-            }}
-          >
-            Sample
-          </span>
         </div>
         <div
           className="noscroll"

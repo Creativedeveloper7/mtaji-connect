@@ -1,7 +1,7 @@
-// Remembers viewing preferences on this device only. Names, phone numbers, PINs, ID numbers,
-// votes and comments are deliberately left out: they belong on a server, not in browser storage.
+// Remembers viewing preferences on this device only. Names, phone numbers, votes and comments are
+// deliberately left out: they live in the database. (Supabase keeps its own sign-in session.)
 const KEY = 'mtaji-connect:prefs';
-const SAVED = ['region', 'loc', 'dark', 'auto', 'fol', 'saves'];
+const SAVED = ['loc', 'dark', 'auto', 'follow', 'fol', 'saves'];
 
 export function loadPrefs() {
   try {
