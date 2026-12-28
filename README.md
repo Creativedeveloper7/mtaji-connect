@@ -43,12 +43,13 @@ To add others, create their user the same way, then add their email on the Team 
 
 ## Sign-in
 
-People create an account with their phone number and national ID number, which works as the PIN. No codes are sent.
+People create an account with their phone number and a PIN they choose. No codes are sent.
 In Supabase, open Authentication > Providers > Phone, turn it on and turn **Enable phone confirmations** off. If it
 asks for text-message provider details, any placeholder will do, because nothing is ever sent.
 
-This proves neither the phone number nor the ID, so it does not unlock voting. Staff must use email and password; the
-database refuses to give a role to a phone account. An admin resets a forgotten or wrong PIN in Supabase.
+This does not prove who someone is, so it does not unlock voting. Staff must use email and password; the database
+refuses to give a role to a phone account. There is no way to reset a forgotten PIN in the app: an admin does it in
+Supabase.
 
 ## Before launch
 
@@ -62,7 +63,7 @@ database refuses to give a role to a phone account. An admin resets a forgotten 
 `supabase/migrations/` holds the full Supabase database: places, races, candidates, polls, votes, comments, evidence
 and who may do what. `npm test` runs it on an in-memory Postgres and checks the access rules.
 
-- National ID numbers are never stored as typed. Supabase Auth keeps a hash of the one used as a PIN. `private.identity_checks` keeps a keyed hash, which limits each ID to one account.
+- National ID numbers are never stored. `private.identity_checks` keeps a keyed hash, which limits each ID to one account.
 - Votes are private. Only the totals are public.
 - Nothing about a candidate can be published without a source.
 

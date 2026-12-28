@@ -60,7 +60,7 @@ export const INITIAL_STATE = {
   acct: null, // phone (sign in), new (create account), details or unverified
   gate: false,
   aPhone: '',
-  aId: '',
+  aPin: '',
   aName: '',
   aHome: null,
   aErr: '',

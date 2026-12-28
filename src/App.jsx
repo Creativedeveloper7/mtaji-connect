@@ -105,17 +105,17 @@ export default class App extends Component {
   };
 
   /** Sign in or create an account. Someone new is then asked for their name and home area. */
-  enter = async (how, phone, idNumber) => {
+  enter = async (how, phone, pin) => {
     this.setState({ busy: true });
     try {
-      this._user = await how(phone, idNumber);
+      this._user = await how(phone, pin);
       const mine = await api.loadMine(this._user);
       const isNew = !mine.home;
       this.setState((s) => ({
         busy: false,
         mine,
         gate: false,
-        aId: '',
+        aPin: '',
         acct: isNew ? 'details' : null,
         aName: '',
         aHome: s.loc,

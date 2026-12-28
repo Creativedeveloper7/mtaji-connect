@@ -819,7 +819,7 @@ export function buildView(app) {
   };
   const step = s.acct,
     isEntry = step === 'phone' || step === 'new';
-  const openAcct = (to) => () => app.setState({ acct: to, gate: false, aErr: '', aId: '' });
+  const openAcct = (to) => () => app.setState({ acct: to, gate: false, aErr: '', aPin: '' });
   const editProfile = () =>
     app.setState({
       acct: 'details',
@@ -852,11 +852,11 @@ export function buildView(app) {
     logout: () => app.run(() => api.signOut()),
   };
   const AC = {
-    phone: ['Account', 'Sign In', 'Use your phone number and your national ID number.', 'Sign In'],
+    phone: ['Account', 'Sign In', 'Use your phone number and your PIN.', 'Sign In'],
     new: [
       'Account',
       'Create Your Account',
-      'Your national ID number is your PIN. You need it each time you sign in.',
+      'Choose a secret PIN of at least 6 digits. You need it each time you sign in.',
       'Create Account',
     ],
     details: [
@@ -876,10 +876,11 @@ export function buildView(app) {
     if (s.busy) return;
     if (isEntry) {
       const phone = api.toPhone(s.aPhone),
-        id = s.aId.replace(/\s/g, '');
+        pin = s.aPin.trim();
       if (!phone) return fail('Enter a valid phone number, like 0712 345 678.');
-      if (!/^\d{6,9}$/.test(id)) return fail('Enter your national ID number, digits only.');
-      return app.enter(step === 'new' ? api.createAccount : api.signIn, phone, id);
+      const problem = step === 'new' ? api.weakPin(pin, phone) : pin ? null : 'Enter your PIN.';
+      if (problem) return fail(problem);
+      return app.enter(step === 'new' ? api.createAccount : api.signIn, phone, pin);
     }
     if (step === 'details') {
       const name = s.aName.trim();
@@ -902,17 +903,17 @@ export function buildView(app) {
     hasAlt: isEntry,
     alt: () => app.setState({ acct: step === 'new' ? 'phone' : 'new', aErr: '' }),
     go: acGo,
-    close: () => app.setState({ acct: null, gate: false, aErr: '', aId: '' }),
+    close: () => app.setState({ acct: null, gate: false, aErr: '', aPin: '' }),
     gate: !!s.gate && isEntry,
     isEntry: isEntry,
     isNew: step === 'new',
     isDetails: step === 'details',
     name: s.aName,
     phone: s.aPhone,
-    idNo: s.aId,
+    pin: s.aPin,
     onName: set1('aName'),
     onPhone: set1('aPhone'),
-    onIdNo: set1('aId'),
+    onPin: set1('aPin'),
     home: step === 'details' ? placePickers(s.aHome, (at) => app.setState({ aHome: at, aErr: '' })) : [],
     hasErr: !!s.aErr,
     err: s.aErr,
@@ -922,7 +923,7 @@ export function buildView(app) {
         ? 'Your home area decides which races you can vote in.'
         : step === 'unverified'
           ? ''
-          : 'We never show your phone or ID number to anyone. Do not share your ID number with people you do not trust.',
+          : 'Your phone number is never shown to anyone. Never share your PIN: we will not ask you for it.',
   };
   const qq = q.toLowerCase();
   if (!app._places) {

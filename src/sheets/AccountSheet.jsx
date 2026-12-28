@@ -134,14 +134,14 @@ export default function AccountSheet({ v }) {
             />
             {/* Shown while creating an account, so a typing mistake is easy to spot. */}
             <Field
-              label="National ID number"
+              label={v.ac.isNew ? 'Choose a PIN' : 'PIN'}
               type={v.ac.isNew ? 'text' : 'password'}
               inputMode="numeric"
-              autoComplete={v.ac.isNew ? 'off' : 'current-password'}
+              autoComplete={v.ac.isNew ? 'new-password' : 'current-password'}
               maxLength={12}
-              placeholder="Your ID number"
-              value={v.ac.idNo}
-              onChange={v.ac.onIdNo}
+              placeholder={v.ac.isNew ? 'At least 6 digits' : 'Your PIN'}
+              value={v.ac.pin}
+              onChange={v.ac.onPin}
             />
           </>
         )}

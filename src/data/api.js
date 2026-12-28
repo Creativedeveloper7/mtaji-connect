@@ -156,11 +156,22 @@ export function toPhone(text) {
   return m ? `+254${m[1]}` : null;
 }
 
-// The national ID number is the account's PIN. Supabase keeps only a scrambled (hashed) form of it.
-export const signIn = async (phone, idNumber) =>
-  ok(await supabase.auth.signInWithPassword({ phone, password: idNumber })).user;
-export async function createAccount(phone, idNumber) {
-  const { user, session } = ok(await supabase.auth.signUp({ phone, password: idNumber }));
+// People choose their own PIN. Supabase keeps only a scrambled (hashed) form of it.
+/** Why a new PIN is too easy to guess, or null if it is fine. */
+export function weakPin(pin, phone) {
+  if (!/^\d{6,12}$/.test(pin)) return 'Choose a PIN of at least 6 digits.';
+  const runs = '01234567890123456789';
+  const back = [...runs].reverse().join('');
+  if (/^(\d{1,3})\1+$/.test(pin) || runs.includes(pin) || back.includes(pin))
+    return 'That PIN is too easy to guess. Avoid repeats and runs like 123456.';
+  if (phone.includes(pin)) return 'Do not use part of your phone number as your PIN.';
+  return null;
+}
+
+export const signIn = async (phone, pin) =>
+  ok(await supabase.auth.signInWithPassword({ phone, password: pin })).user;
+export async function createAccount(phone, pin) {
+  const { user, session } = ok(await supabase.auth.signUp({ phone, password: pin }));
   // No session means Supabase is waiting for a text-message code, which this app does not use.
   if (!session) throw new Error('phone provider needs confirmations off');
   return user;
@@ -251,7 +262,7 @@ export function explain(error) {
   if (/rate limit|only request this after|too many/i.test(text))
     return 'Too many tries. Wait a minute, then try again.';
   if (error?.code === 'invalid_credentials' || /invalid login/i.test(text))
-    return 'That phone number and ID number do not match an account. Check both, or create an account.';
+    return 'That phone number and PIN do not match an account. Check both, or create an account.';
   if (['user_already_exists', 'phone_exists'].includes(error?.code) || /already registered/i.test(text))
     return 'That phone number already has an account. Sign in instead.';
   if (/phone.*(disabled|provider|signups)|unsupported phone|sms|confirmation/i.test(text))

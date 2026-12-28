@@ -1,5 +1,5 @@
--- People sign in with a phone number and their ID number as the PIN. Phone numbers are not confirmed and ID numbers
--- can be known to others, so that is not enough for staff: only accounts with a confirmed email and no phone
+-- People sign in with a phone number and a PIN. Phone numbers are not confirmed and a PIN is short, so that is not
+-- enough for staff: only accounts with a confirmed email and no phone
 -- sign-in can be given a role. Roles can still be removed from any account.
 
 create or replace function private.set_staff(p_contact text, p_role text) returns void

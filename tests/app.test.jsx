@@ -7,7 +7,7 @@ import { shapeRace } from '../src/model/races.js';
 
 vi.mock('../src/data/api.js', async (real) => {
   const actual = await real();
-  const fakes = Object.keys(actual).filter((k) => !['photoUrl', 'toPhone', 'explain'].includes(k));
+  const fakes = Object.keys(actual).filter((k) => !['photoUrl', 'toPhone', 'weakPin', 'explain'].includes(k));
   return { ...actual, ...Object.fromEntries(fakes.map((k) => [k, vi.fn(async () => null)])) };
 });
 
@@ -67,7 +67,7 @@ const open = async (seat) => {
 };
 const signIn = async () => {
   type('Phone number', '0700 000 000');
-  type('National ID number', '1234 5678');
+  type('PIN', '482915');
   click('Sign In', within(screen.getByRole('dialog', { name: 'Account' })));
 };
 
@@ -158,14 +158,14 @@ describe('taking part', () => {
     click('Vote Caro');
     expect(screen.getByRole('dialog').textContent).toContain('Sign in first to take part.');
     await signIn();
-    expect(api.signIn).toHaveBeenCalledWith('+254700000000', '12345678');
+    expect(api.signIn).toHaveBeenCalledWith('+254700000000', '482915');
     await vi.waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
 
     click('Vote Caro');
     expect(api.votePoll).not.toHaveBeenCalled();
     click('Confirm Caro');
     expect(api.votePoll).toHaveBeenCalledWith(9, 2, 3);
-    expect(JSON.stringify({ ...localStorage })).not.toMatch(/700000000|1234/);
+    expect(JSON.stringify({ ...localStorage })).not.toMatch(/700000000|482915/);
   });
 
   it('asks someone new for their name and home, and does not let them vote before an ID check', async () => {
@@ -175,12 +175,12 @@ describe('taking part', () => {
     click('Vote Caro');
     click('New Here? Create An Account');
     type('Phone number', '0700000000');
-    type('National ID number', '12a');
+    type('Choose a PIN', '123456');
     click('Create Account');
-    expect(screen.getByRole('alert').textContent).toContain('Enter your national ID number');
-    type('National ID number', '12345678');
+    expect(screen.getByRole('alert').textContent).toContain('too easy to guess');
+    type('Choose a PIN', '482915');
     click('Create Account');
-    expect(api.createAccount).toHaveBeenCalledWith('+254700000000', '12345678');
+    expect(api.createAccount).toHaveBeenCalledWith('+254700000000', '482915');
     await screen.findByLabelText('Full name');
     type('Full name', 'New Person');
     type('Home constituency', 'Langata');
@@ -201,6 +201,15 @@ describe('taking part', () => {
     click('Vote Caro');
     await signIn();
     expect((await screen.findByRole('alert')).textContent).toContain('do not match an account');
+  });
+});
+
+describe('choosing a PIN', () => {
+  it('refuses short, repeated, running and phone-number PINs', () => {
+    const weak = (pin) => api.weakPin(pin, '+254712345678') !== null;
+    for (const pin of ['', '48291', '48291a', '111111', '121212', '123123', '123456', '987654', '712345'])
+      expect([pin, weak(pin)]).toEqual([pin, true]);
+    for (const pin of ['482915', '90417263']) expect([pin, weak(pin)]).toEqual([pin, false]);
   });
 });
 
