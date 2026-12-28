@@ -1,74 +1,61 @@
+import * as api from '../data/api.js';
 import PLACES from '../data/places.json';
-import { buildSampleRaces } from '../data/sampleRaces.js';
 import { candidateView } from './candidateView.js';
+import { FIELDS, SEATS, ago, areaOf, day, raceFor, share } from './races.js';
 
-const RACES_DATA = buildSampleRaces();
-
+/** Turns app state into everything the screens need to render. */
 export function buildView(app) {
   const s = app.state;
-  const d = RACES_DATA;
+  const { races, trending, status } = s.live;
+  const mine = s.mine;
   const dark = s.dark === null || s.dark === undefined ? !!app.props.dark : s.dark;
-  const LOC0 = PLACES,
-    my = s.loc;
-  const hs0 = (t) => {
-    let x = 11;
-    for (let i = 0; i < t.length; i++) x = (Math.imul(x, 33) + t.charCodeAt(i)) >>> 0;
-    return x;
-  };
+  const loc = s.loc;
   const anchor = (c) => {
-    const cs = LOC0[c] || {},
+    const cs = PLACES[c],
       c0 = c === 'Nairobi' ? 'Westlands' : Object.keys(cs)[0];
-    return [c0, c === 'Nairobi' ? 'Kitisuru' : (cs[c0] || [''])[0]];
+    return [c0, c === 'Nairobi' ? 'Kitisuru' : cs[c0][0]];
   };
-  const lz = app._lz || (app._lz = {});
-  const localRace = (r) => {
-    if (r.national || r.region !== my.county || (r.seat !== 'mp' && r.seat !== 'mca')) return r;
-    const an = anchor(my.county);
-    if (my.cons === an[0] && (r.seat === 'mp' || my.ward === an[1])) return r;
-    const key = r.seat + '|' + my.county + '|' + my.cons + (r.seat === 'mca' ? '|' + my.ward : '');
-    if (!lz[key]) {
-      const h = hs0(key);
-      lz[key] = d.make(400 + (h % 6000), 5 + (h % 89), my.county, { id: r.seat, label: r.seatLabel }, key);
-    }
-    return lz[key];
+  // The races for this area, whether or not they have candidates yet.
+  const LOCAL = SEATS.map((x) => raceFor(races, x.id, loc));
+  const cur = races.find((r) => r.id === s.focus) || LOCAL.find((r) => r.seat === s.seat) || LOCAL[0];
+  const q = (s.q || '').trim();
+  const loading = status === 'loading';
+
+  // Taking part: ask for sign-in, then the ID check, then do it.
+  const needUser = (fn) => () => {
+    if (mine) return fn();
+    app.setState({ acct: 'phone', gate: true, aErr: '' });
   };
-  const RACES = d.races.map(localRace);
-  const byFilter = RACES.find((r) => r.seat === s.seat && (r.national || r.region === s.region)) || RACES[0];
-  const q = (s.q || '').trim().toLowerCase();
-  let cur = byFilter,
-    noMatch = false;
-  if (q) {
-    const hits = RACES.filter(
-      (r) =>
-        r.region.toLowerCase().includes(q) ||
-        r.seatLabel.toLowerCase().includes(q) ||
-        r.cands.some((c) => c.name.toLowerCase().includes(q)),
-    );
-    const hit =
-      hits.find((r) => r.region === s.region && r.seat === s.seat) ||
-      hits.find((r) => r.seat === s.seat) ||
-      hits.find((r) => r.region === s.region) ||
-      hits[0];
-    if (hit) cur = hit;
-    else noMatch = true;
-  }
+  const need = (fn) => () => {
+    if (mine && mine.verified) return fn();
+    app.setState({ acct: mine ? 'unverified' : 'phone', gate: true, aErr: '' });
+  };
+  const votePledge = (id, before, backs) =>
+    need(() => app.run(() => api.votePledge(mine.id, id, before, backs)));
   const picks = s.pick || {},
     pr0 = picks[cur.id],
-    pr = pr0 && pr0[1] < cur.cands.length ? pr0 : [0, 1];
-  const A = candidateView(app, cur, pr[0], d.F, 0),
-    B = candidateView(app, cur, pr[1], d.F, 1);
-  const real = !!cur.national,
-    homeRegion = real ? s.region : cur.region;
-  const leadsA = A.f.filter((v, i) => v > B.f[i]).length,
-    leadsB = B.f.filter((v, i) => v > A.f[i]).length;
-  A.leadText = 'Leads ' + leadsA + ' of 5 fields';
-  B.leadText = 'Leads ' + leadsB + ' of 5 fields';
+    pr = pr0 && pr0[1] < cur.count ? pr0 : [0, 1];
+  const A = candidateView(cur, pr[0], 0, { mine, votePledge }),
+    B = candidateView(cur, pr[1], 1, { mine, votePledge });
+  // Compare only what both candidates have a score for.
+  const both = (x, y) => x.map((n, i) => [n, y[i]]).filter((t) => t[0] !== null && t[1] !== null);
+  const lead = (x, y) => {
+    const t = both(x, y),
+      a = t.filter((k) => k[0] > k[1]).length,
+      b = t.filter((k) => k[1] > k[0]).length;
+    if (!t.length) return null;
+    return a > b
+      ? A.first + ' leads ' + a + ' of ' + t.length
+      : b > a
+        ? B.first + ' leads ' + b + ' of ' + t.length
+        : 'Level';
+  };
   const open = s.open || {},
     tog = (k) => () => app.setState({ open: Object.assign({}, open, { [k]: !open[k] }) });
   const sight = s.sight ? 1 : 0,
     S = sight ? B : A,
-    vKey = cur.id + '-' + pr[sight],
-    valid = !!(s.valid || {})[vKey];
+    vKey = S.id,
+    valid = !!mine?.valid[vKey];
   const start = app.props.start || 'home';
   const scr =
     s.screen ||
@@ -89,10 +76,6 @@ export function buildView(app) {
     auto: s.auto !== false,
   };
   const later = (sel) => setTimeout(() => app.scrollTo(sel), 70);
-  const need = (fn) => () => {
-    if (s.user) return fn();
-    app.setState({ acct: 'details', gate: true, aErr: '' });
-  };
   const origin = () => {
     if (!isFeed && !isPolls) return s.from || null;
     const sc = document.querySelector('[data-scroll]');
@@ -129,68 +112,55 @@ export function buildView(app) {
   };
   const segs = (off) =>
     [0, 1, 2, 3, 4, 5].map((n) => ({ bg: n < S.ms ? 'var(--bar)' : off, cls: n < S.ms ? 'grow' : '' }));
-  const extras = cur.cands.filter((c, i) => pr.indexOf(i) < 0).map((c) => ({ name: c.name, poll: c.poll }));
+  const extras = cur.cands.slice(0, cur.count).filter((c, i) => pr.indexOf(i) < 0);
   const redFg = dark ? '#ff8a80' : 'var(--red)';
-  const LOC = PLACES;
-  const WHOLE = { 'All constituencies': ['All wards'] },
-    locOf = (c) => LOC[c] || WHOLE,
-    AZ = d.regions.slice().sort((x, y) => x.localeCompare(y));
-  const loc = s.loc,
-    counties = AZ,
-    whole = loc.cons === 'All constituencies';
-  const areaShort = whole ? loc.county + ' County' : loc.ward + ', ' + loc.cons,
-    areaLine = whole ? loc.county + ' County' : loc.ward + ' \u00b7 ' + loc.cons + ' \u00b7 ' + loc.county;
-  const juris = (r) =>
-    r.national
-      ? 'Kenya'
-      : r.region !== loc.county || whole
-        ? r.region + ' County'
-        : r.seat === 'mp'
-          ? loc.cons + ' Constituency'
-          : r.seat === 'mca'
-            ? loc.ward + ' Ward'
-            : r.region + ' County';
-  const room = juris(cur);
+  const AZ = Object.keys(PLACES).sort((x, y) => x.localeCompare(y));
+  const areaShort = loc.ward + ', ' + loc.cons,
+    areaLine = loc.ward + ' \u00b7 ' + loc.cons + ' \u00b7 ' + loc.county;
+  const room = areaOf(cur);
   const setLoc = (next) =>
     app.setState({
       loc: next,
-      follow: s.follow,
-      region: next.county,
+      focus: null,
       seat: s.locSheet && s.seat === 'pres' ? 'mp' : s.seat,
       q: '',
       more: false,
     });
-  const locs = [
-    {
-      label: 'County',
-      value: loc.county,
-      opts: counties,
-      pick: (e) => {
-        const c = e.target.value,
-          cons = Object.keys(locOf(c))[0];
-        setLoc({ county: c, cons: cons, ward: locOf(c)[cons][0] });
+  /** County, constituency and ward pickers that keep each other in step. */
+  const placePickers = (at, put) =>
+    [
+      {
+        label: 'County',
+        value: at.county,
+        opts: AZ,
+        pick: (e) => {
+          const c = e.target.value,
+            cons = Object.keys(PLACES[c])[0];
+          put({ county: c, cons: cons, ward: PLACES[c][cons][0] });
+        },
       },
-    },
-    {
-      label: 'Constituency',
-      value: loc.cons,
-      opts: Object.keys(locOf(loc.county)),
-      pick: (e) =>
-        setLoc({ county: loc.county, cons: e.target.value, ward: locOf(loc.county)[e.target.value][0] }),
-    },
-    {
-      label: 'Ward',
-      value: loc.ward,
-      opts: locOf(loc.county)[loc.cons],
-      pick: (e) => setLoc({ county: loc.county, cons: loc.cons, ward: e.target.value }),
-    },
-  ].map((o) => Object.assign(o, { opts: o.opts.map((n) => ({ name: n })) }));
+      {
+        label: 'Constituency',
+        value: at.cons,
+        opts: Object.keys(PLACES[at.county]),
+        pick: (e) =>
+          put({ county: at.county, cons: e.target.value, ward: PLACES[at.county][e.target.value][0] }),
+      },
+      {
+        label: 'Ward',
+        value: at.ward,
+        opts: PLACES[at.county][at.cons],
+        pick: (e) => put({ county: at.county, cons: at.cons, ward: e.target.value }),
+      },
+    ].map((o) => Object.assign(o, { opts: o.opts.map((n) => ({ name: n })) }));
+  const locs = placePickers(loc, setLoc);
   const OFF = {
     pres: ['Policy implementation', 'National'],
     mp: ['Parliamentary participation', 'Constituency'],
     mca: ['County assembly participation', 'Ward'],
     gov: ['County service delivery', 'County'],
     sen: ['Oversight and legislation', 'County'],
+    wr: ['Oversight and legislation', 'County'],
   }[cur.seat] || ['Official participation', 'Area'];
   const SCD = [
     [
@@ -208,19 +178,13 @@ export function buildView(app) {
       'Share of this candidate\u2019s records that carry a source and pass verification.',
     ],
   ];
-  const scLead = real ? 0 : A.sc.filter((x, i) => x > B.sc[i]).length;
+  const val = (n) => (n === null ? '\u2014' : n),
+    wid = (n) => (n ?? 0) + '%';
+  const scLead = lead(A.sc, B.sc);
   const sc = {
     scope: OFF[1] + ' office',
-    note: real ? 'Awaiting records' : 'Sample data',
-    hint: real
-      ? 'Five indicators \u00b7 awaiting verified records'
-      : A.first +
-        ' leads ' +
-        scLead +
-        ' of 5 \u00b7 ' +
-        B.first +
-        ' leads ' +
-        (5 - scLead - A.sc.filter((x, i) => x === B.sc[i]).length),
+    note: scLead ? 'Scores out of 100' : 'Awaiting records',
+    hint: scLead || 'Five indicators \u00b7 awaiting verified records',
     foot: 'Each indicator is worked out on its own from verified records. Tap one to see how.',
     rows: SCD.map((x, i) => ({
       name: x[0],
@@ -228,80 +192,74 @@ export function buildView(app) {
       open: s.why === i,
       rot: s.why === i ? 'rotate(180deg)' : 'rotate(0deg)',
       tog: () => app.setState({ why: s.why === i ? -1 : i }),
-      vals: real ? '\u2014' : A.sc[i] + ' \u00b7 ' + B.sc[i],
-      aW: real ? '0%' : A.sc[i] + '%',
-      bW: real ? '0%' : B.sc[i] + '%',
-      label: real
-        ? x[0] + ': no verified records yet'
-        : x[0] + ': ' + A.first + ' ' + A.sc[i] + ', ' + B.first + ' ' + B.sc[i],
+      vals: A.sc[i] === null && B.sc[i] === null ? '\u2014' : val(A.sc[i]) + ' \u00b7 ' + val(B.sc[i]),
+      aW: wid(A.sc[i]),
+      bW: wid(B.sc[i]),
+      label:
+        A.sc[i] === null && B.sc[i] === null
+          ? x[0] + ': no verified records yet'
+          : x[0] + ': ' + A.first + ' ' + val(A.sc[i]) + ', ' + B.first + ' ' + val(B.sc[i]),
     })),
   };
-  const ST = [
-    ['Completed', 'var(--greentint)', 'var(--pos-text)'],
-    ['Ongoing', 'var(--surface2)', 'var(--text)'],
-    ['Stalled', 'rgba(187,0,0,0.12)', redFg],
-    ['Promised', 'var(--surface2)', 'var(--muted)'],
-  ];
-  const VER = [
-    ['Verified', 'var(--pos-text)'],
-    ['Not independently verified', 'var(--muted)'],
-    ['Citizen-submitted, under review', 'var(--text)'],
-  ];
-  const flags = s.flag || {},
-    evs = s.ev || {};
-  const subsAll = s.subs || {},
-    subs = subsAll[vKey] || [];
-  const KIND = { photo: 'Photo', doc: 'Document', link: 'Link' };
-  const eDay = (t) => {
-    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(t);
-    return m
-      ? Number(m[3]) +
-          ' ' +
-          ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][
-            Number(m[2]) - 1
-          ] +
-          ' ' +
-          m[1]
-      : t;
+  const ST = {
+    completed: ['Completed', 'var(--greentint)', 'var(--pos-text)'],
+    ongoing: ['Ongoing', 'var(--surface2)', 'var(--text)'],
+    stalled: ['Stalled', 'rgba(187,0,0,0.12)', redFg],
+    promised: ['Promised', 'var(--surface2)', 'var(--muted)'],
   };
-  const subRows = subs.map((x, i) => ({
+  const EV = {
+    pending: ['Under review', '#f5c400', '#0c0c0c'],
+    accepted: ['Accepted', 'var(--greentint)', 'var(--pos-text)'],
+    rejected: ['Not accepted', 'rgba(187,0,0,0.12)', redFg],
+  };
+  const subs = mine ? mine.evidence.filter((x) => x.candidate_id === vKey) : [];
+  const KIND = { photo: 'Photo', doc: 'Document', link: 'Link' };
+  const host = (url) => {
+    try {
+      return new URL(url).hostname.replace(/^www\./, '');
+    } catch {
+      return url;
+    }
+  };
+  const subRows = subs.map((x) => ({
     text: x.title,
-    status: 'Under review',
-    stBg: '#f5c400',
-    stFg: '#0c0c0c',
-    meta: 'Your submission' + (x.date ? ' \u00b7 ' + eDay(x.date) : ''),
-    ver: 'Citizen-submitted, under review',
+    status: EV[x.status][0],
+    stBg: EV[x.status][1],
+    stFg: EV[x.status][2],
+    meta: 'Your submission' + (x.seen_on ? ' \u00b7 ' + day(x.seen_on) : ''),
+    ver: x.status === 'pending' ? 'Citizen-submitted, under review' : x.review_note || 'Reviewed',
     verFg: 'var(--text)',
-    src: KIND[x.kind] + ': ' + (x.kind === 'link' ? x.link : x.file) + ' \u00b7 \u201c' + x.note + '\u201d',
+    src: KIND[x.kind] + ' \u00b7 \u201c' + x.note + '\u201d',
     flagged: false,
     flagLabel: 'Withdraw',
-    flag: () =>
-      app.setState({ subs: Object.assign({}, subsAll, { [vKey]: subs.filter((y, j) => j !== i) }) }),
+    flag: x.status === 'pending' ? () => app.run(() => api.withdrawEvidence(mine.id, x)) : null,
   }));
-  const recRows = S.pr.map((p, i) => {
-    const id = vKey + '-' + i,
-      on = !!flags[id];
+  const recRows = S.pr.map((p) => {
+    const on = !!mine?.flags[p.id];
     return {
-      text: p.text,
-      status: ST[p.st][0],
-      stBg: ST[p.st][1],
-      stFg: ST[p.st][2],
-      meta: p.cat + ' \u00b7 ' + p.year,
-      ver: VER[p.ver][0],
-      verFg: VER[p.ver][1],
-      src: 'Source: ' + p.src,
+      text: p.title,
+      status: ST[p.status][0],
+      stBg: ST[p.status][1],
+      stFg: ST[p.status][2],
+      meta: p.category + (p.year ? ' \u00b7 ' + p.year : ''),
+      ver: p.is_verified ? 'Verified' : 'Not independently verified',
+      verFg: p.is_verified ? 'var(--pos-text)' : 'var(--muted)',
+      src: 'Source: ' + host(p.source_url),
+      href: p.source_url,
       flagged: on,
       flagLabel: on ? 'Flagged' : 'Flag',
-      flag: need(() => app.setState({ flag: Object.assign({}, flags, { [id]: !on }) })),
+      flag: need(() => app.run(() => api.flagRecord(mine.id, p.id, !on))),
     };
   });
+  const waiting = subs.filter((x) => x.status === 'pending').length;
   const tr = {
     count:
-      (S.pr.length ? S.pr.length + ' records' : 'No records') +
-      (subs.length ? ' \u00b7 ' + subs.length + ' in review' : ''),
-    sub: S.first + ' \u00b7 ' + room + (real ? '' : ' \u00b7 sample data'),
+      (S.pr.length ? S.pr.length + (S.pr.length === 1 ? ' record' : ' records') : 'No records') +
+      (waiting ? ' \u00b7 ' + waiting + ' in review' : ''),
+    sub: S.empty ? room : S.first + ' \u00b7 ' + room,
     empty: !S.pr.length && !subs.length,
-    sent: subs.length > 0,
+    sent: waiting > 0,
+    canSubmit: !S.empty,
     submitLabel: subs.length ? 'Submit More Evidence' : 'Submit Evidence',
     rows: subRows.concat(recRows),
     submit: need(() =>
@@ -310,7 +268,7 @@ export function buildView(app) {
         eRec: S.pr.length ? null : 'new',
         eTitle: '',
         eKind: 'photo',
-        eFile: '',
+        eFile: null,
         eLink: '',
         eNote: '',
         eDate: '',
@@ -331,7 +289,7 @@ export function buildView(app) {
   });
   const evf = {
     sub: S.name + ' \u00b7 ' + room,
-    recs: S.pr.map((x, i) => eOpt(i, x.text)).concat([eOpt('new', 'A new record')]),
+    recs: S.pr.map((x) => eOpt(x.id, x.title)).concat([eOpt('new', 'A new record')]),
     isNew: eRec === 'new',
     title: s.eTitle || '',
     onTitle: eSet('eTitle'),
@@ -340,17 +298,17 @@ export function buildView(app) {
       on: k === eKind,
       bg: k === eKind ? 'var(--pill-bg)' : 'rgba(0,0,0,0)',
       fg: k === eKind ? 'var(--pill-fg)' : 'var(--text)',
-      pick: () => app.setState({ eKind: k, eFile: '', eErr: '' }),
+      pick: () => app.setState({ eKind: k, eFile: null, eErr: '' }),
     })),
     isFile: eKind !== 'link',
     isLink: eKind === 'link',
-    accept: eKind === 'photo' ? 'image/*' : '.pdf,.doc,.docx,image/*',
+    accept: eKind === 'photo' ? 'image/jpeg,image/png,image/webp' : '.pdf,image/jpeg,image/png,image/webp',
     fileAria: eKind === 'photo' ? 'Attach a photo' : 'Attach a document',
-    fileLabel: s.eFile ? s.eFile : eKind === 'photo' ? 'Attach A Photo' : 'Attach A Document',
+    fileLabel: s.eFile ? s.eFile.name : eKind === 'photo' ? 'Attach A Photo' : 'Attach A Document',
     fileRing: s.eFile ? 'var(--green)' : 'var(--line)',
     onFile: (e) => {
       const f = e.target.files && e.target.files[0];
-      app.setState({ eFile: f ? f.name : '', eErr: '' });
+      app.setState({ eFile: f || null, eErr: '' });
     },
     link: s.eLink || '',
     onLink: eSet('eLink'),
@@ -362,6 +320,7 @@ export function buildView(app) {
     hasErr: !!s.eErr,
     err: s.eErr || '',
     errFg: redFg,
+    busy: s.busy,
     close: () => app.setState({ evOpen: false, eErr: '' }),
     go: () => {
       const title =
@@ -369,7 +328,7 @@ export function buildView(app) {
             ? (s.eTitle || '').trim()
             : eRec === null || eRec === undefined
               ? ''
-              : S.pr[eRec].text,
+              : S.pr.find((x) => x.id === eRec).title,
         link = (s.eLink || '').trim(),
         note = (s.eNote || '').trim();
       if (eRec === null || eRec === undefined) return eFail('Choose the record this is about.');
@@ -383,66 +342,38 @@ export function buildView(app) {
               : 'Attach a document.',
         );
       if (note.length < 10) return eFail('Add a short note on what this shows.');
-      app.setState({
-        subs: Object.assign({}, subsAll, {
-          [vKey]: [
-            { title: title, kind: eKind, file: s.eFile, link: link, note: note, date: s.eDate || '' },
-          ].concat(subs),
-        }),
-        evOpen: false,
-        eErr: '',
-        open: Object.assign({}, open, { track: true }),
-      });
-      later('[data-track]');
+      const row = {
+        candidate_id: S.id,
+        track_record_id: eRec === 'new' ? null : eRec,
+        title: title,
+        kind: eKind,
+        link_url: eKind === 'link' ? link : null,
+        note: note,
+        seen_on: s.eDate || null,
+        file: eKind === 'link' ? null : s.eFile,
+      };
+      app.run(
+        () => api.sendEvidence(mine.id, row),
+        () => {
+          app.setState({ evOpen: false, eErr: '', open: Object.assign({}, open, { track: true }) });
+          later('[data-track]');
+        },
+        'eErr',
+      );
     },
   };
-  const ups = real
-    ? []
-    : [
-        { text: S.ev.text, meta: 'Upcoming \u00b7 ' + S.ev.when, src: 'Official channel \u00b7 sample' },
-      ].concat(
-        S.up.slice(0, 2).map((u, i) => ({
-          text: u.text,
-          meta: ['Report', 'Announcement'][i] + ' \u00b7 ' + u.time,
-          src: 'Official channel \u00b7 sample',
-        })),
-      );
-  const mine = ((s.posts || {})[vKey] || []).map((t) => ({
-    text: t,
-    meta: 'You \u00b7 now \u00b7 Mtaji',
-    ini: 'Y',
+  const KINDS = { report: 'Report', announcement: 'Announcement', upcoming: 'Upcoming' };
+  const when = (u) => (u.kind === 'upcoming' && u.happens_at ? day(u.happens_at) : ago(u.created_at));
+  const ups = S.up.slice(0, 3).map((u) => ({
+    text: u.title,
+    meta: KINDS[u.kind] + ' \u00b7 ' + when(u),
+    src: 'Official channel',
   }));
-  const cms = mine.concat(
-    S.cm.slice(0, mine.length ? 2 : 3).map((c, i) => ({
-      text: c.text,
-      meta: c.meta + ' \u00b7 ' + (i % 2 ? 'Mtaji' : 'WhatsApp'),
-      ini: c.meta.charAt(0),
-    })),
-  );
-  const preds = real
-    ? []
-    : [
-        {
-          title: 'Who wins the ' + cur.seatLabel + ' seat?',
-          subject: A.name + ' vs ' + B.name,
-          where: room,
-          desc: 'Settles on the official declaration of results for this seat.',
-          status: 'Open',
-          stBg: 'var(--greentint)',
-          stFg: 'var(--pos-text)',
-          part: 'Participation is shown on Mtajiri \u00b7 sample card',
-        },
-        {
-          title: 'Will ' + S.name + ' finish above 40%?',
-          subject: S.name,
-          where: room,
-          desc: 'Settles on the final certified vote share.',
-          status: 'Closing soon',
-          stBg: 'var(--surface2)',
-          stFg: 'var(--text)',
-          part: 'Participation is shown on Mtajiri \u00b7 sample card',
-        },
-      ];
+  const cms = S.cm.slice(0, 3).map((c) => ({
+    text: c.body,
+    meta: c.author_name + ' \u00b7 ' + ago(c.created_at),
+    ini: c.author_name.charAt(0).toUpperCase(),
+  }));
   const act = s.act,
     fols = s.fol || {},
     folOn = !!fols[vKey];
@@ -504,62 +435,56 @@ export function buildView(app) {
   };
   const post = () => {
     const t = (s.draft || '').trim();
-    if (!t) {
-      focusC();
-      return;
-    }
-    if (!s.user) {
-      app.setState({ acct: 'details', gate: true, aErr: '' });
-      return;
-    }
-    const all = s.posts || {};
-    app.setState({
-      posts: Object.assign({}, all, { [vKey]: [t].concat(all[vKey] || []) }),
-      draft: '',
-      from: origin(),
-      act: null,
-      screen: 'compare',
-      nav: 'feed',
-      sheet: false,
-      set: false,
-    });
-    later('[data-feed]');
+    if (!t) return focusC();
+    need(() =>
+      app.run(
+        () => api.addComment(S.id, t),
+        () => {
+          app.setState({
+            draft: '',
+            from: origin(),
+            act: null,
+            screen: 'compare',
+            nav: 'feed',
+            set: false,
+            sheet: false,
+          });
+          later('[data-feed]');
+        },
+      ),
+    )();
   };
-  const prefs = s.mpref || {},
-    pick = prefs[cur.id];
-  const share = (i) => {
-    const n = [cur.pf[0] + (pick === 0 ? 1 : 0), cur.pf[1] + (pick === 1 ? 1 : 0)];
-    return (n[i] * 100) / (n[0] + n[1] || 1);
-  };
-  const catsAll = real
-    ? []
-    : ['All'].concat(
-        A.pledges
-          .concat(B.pledges)
-          .map((x) => x.cat)
-          .filter((c, i, xs) => xs.indexOf(c) === i),
-      );
+  const pick = mine?.prefs[cur.id];
+  const prefTotal = A.prefs + B.prefs;
+  const catsAll = ['All'].concat(
+    A.pledges
+      .concat(B.pledges)
+      .map((x) => x.cat)
+      .filter((c, i, xs) => xs.indexOf(c) === i),
+  );
   const mcat = catsAll.indexOf(s.mcat) >= 0 ? s.mcat : 'All';
-  const pairM = [A, B].map((c, i) => {
+  const pairM = [A, B].map((c) => {
     const shown = mcat === 'All' ? c.pledges : c.pledges.filter((x) => x.cat === mcat);
     return Object.assign({}, c, {
-      mIndex: real ? '\u2014' : Math.round(0.7 * c.mValue + 0.3 * share(i)),
+      // Needs both pledge votes and preferences: half a formula would mislead.
+      mIndex:
+        c.mValue === null || !prefTotal
+          ? '\u2014'
+          : Math.round(0.7 * c.mValue + (0.3 * c.prefs * 100) / prefTotal),
       pledges: shown,
       noPledges: !shown.length,
     });
   });
   const mf = {
-    show: !real,
+    show: A.pledges.length > 0 && B.pledges.length > 0,
     ask: 'Which manifesto fits ' + room + ' best?',
     how: 'Strength index = 70% pledge backing + 30% manifesto preference. One choice each per citizen. It measures support, not delivery.',
     opts: [A, B].map((c, i) => ({
       label: c.first,
-      on: pick === i,
-      bg: pick === i ? (i ? 'var(--char)' : 'var(--green)') : 'rgba(0,0,0,0)',
-      fg: pick === i ? '#ffffff' : 'var(--text)',
-      pick: need(() =>
-        app.setState({ mpref: Object.assign({}, prefs, { [cur.id]: pick === i ? undefined : i }) }),
-      ),
+      on: pick === c.id,
+      bg: pick === c.id ? (i ? 'var(--char)' : 'var(--green)') : 'rgba(0,0,0,0)',
+      fg: pick === c.id ? '#ffffff' : 'var(--text)',
+      pick: need(() => app.run(() => api.preferManifesto(mine.id, cur.id, pick, c.id))),
     })),
     cats: catsAll.map((c) => ({
       label: c,
@@ -569,74 +494,114 @@ export function buildView(app) {
       pick: () => app.setState({ mcat: c }),
     })),
   };
-  const homeMp = (RACES.find((r) => r.seat === 'mp' && r.region === loc.county) || {}).id;
-  const follow = s.follow || { pres: true, [homeMp]: true },
-    pvote = s.pvote || {},
-    regs = s.reg || {};
+  // Followed polls are kept on this device. The presidential race is followed to begin with.
+  const presId = LOCAL[0].id;
+  const follow = s.follow || (presId ? { [presId]: true } : {});
+  const setFollow = (r) => () =>
+    app.setState({ follow: Object.assign({}, follow, { [r.id]: !follow[r.id] }) });
+  const goRace = (r, more) => {
+    app.setState(
+      Object.assign(
+        {
+          from: origin(),
+          screen: 'compare',
+          seat: r.seat,
+          focus: r.id,
+          q: '',
+          sight: 0,
+          sheet: false,
+          set: false,
+        },
+        more,
+      ),
+    );
+  };
+  const openPoll = (r) => () => {
+    goRace(r, { open: { fields: false, poll: true } });
+    later('[data-poll]');
+  };
+  const PST = {
+    open: ['Active', 'var(--greentint)', 'var(--pos-text)'],
+    upcoming: ['Upcoming', '#f5c400', '#0c0c0c'],
+    closed: ['Closed', 'var(--surface2)', 'var(--muted)'],
+    none: ['Not open', 'var(--surface2)', 'var(--muted)'],
+  };
+  const responses = (n) => n.toLocaleString('en') + (n === 1 ? ' response' : ' responses');
+  const pollStats = (p) =>
+    !p
+      ? 'No poll is open for this race yet.'
+      : p.status === 'upcoming'
+        ? 'Opens ' + day(p.opens)
+        : (p.total ? responses(p.total) : 'No votes yet') +
+          ' \u00b7 ' +
+          (p.status === 'open' ? 'closes ' : 'closed ') +
+          day(p.closes);
   const pcard = (r) => {
-    const isReal = !!r.national,
-      v = pvote[r.id],
+    const p = r.poll,
+      st = PST[p ? p.status : 'none'],
+      voted = p ? mine?.votes[p.id] : undefined,
       fo = !!follow[r.id],
-      rg = !!regs[r.id],
-      top = r.cands.slice(0, 2),
-      nm = (c) => c.short || c.name.split(' ')[0];
+      rg = !!(p && mine?.registered[p.id]),
+      real = r.cands.slice(0, r.count);
     const btn = (on) => (on ? ['var(--pill-bg)', 'var(--pill-fg)'] : ['rgba(0,0,0,0)', 'var(--text)']);
     return {
       title: r.seatLabel + ' Poll',
-      where: juris(r),
-      status: r.closed ? 'Closed' : 'Active',
-      stBg: r.closed ? 'var(--surface2)' : 'var(--greentint)',
-      stFg: r.closed ? 'var(--muted)' : 'var(--pos-text)',
-      rows: top.map((c, i) => ({
-        name: c.name,
-        pct: isReal ? '\u2014' : c.poll + '%',
-        w: isReal ? '0%' : Math.min(100, c.poll * 2) + '%',
-        color: i ? 'var(--charbar)' : 'var(--bar)',
-        mv: isReal || !r.mv[i] ? '' : (r.mv[i] > 0 ? '\u25B2 ' : '\u25BC ') + Math.abs(r.mv[i]),
-        mvFg: r.mv[i] > 0 ? 'var(--pos-text)' : redFg,
-      })),
-      stats: isReal
-        ? 'Standings not yet sourced'
-        : r.n.toLocaleString('en') + ' responses \u00b7 ' + r.upd + ' \u00b7 sample',
-      voting: !r.closed && v === undefined,
-      voted: v !== undefined,
-      mine: v !== undefined ? 'Your vote: ' + nm(top[v]) + '. One vote per poll.' : '',
-      opts: top.map((c, i) => ({
-        label: 'Vote ' + nm(c),
-        pick: need(() => app.setState({ pvote: Object.assign({}, pvote, { [r.id]: i }) })),
-      })),
+      where: areaOf(r),
+      status: st[0],
+      stBg: st[1],
+      stFg: st[2],
+      rows: r.cands.slice(0, 2).map((c, i) => {
+        const n = c.empty ? null : share(r, c);
+        return {
+          name: c.name,
+          pct: n === null ? '\u2014' : n + '%',
+          w: wid(n),
+          color: i ? 'var(--charbar)' : 'var(--bar)',
+        };
+      }),
+      stats: pollStats(p) + (r.count > 2 ? ' \u00b7 top 2 of ' + r.count : ''),
+      voting: !!p && p.status === 'open' && voted === undefined && r.count > 1,
+      voted: voted !== undefined,
+      mine:
+        'Your vote: ' + (r.cands.find((c) => c.id === voted)?.short || 'recorded') + '. One vote per poll.',
+      // A vote is final, so it takes a second tap.
+      opts: real.map((c) => {
+        const sure = s.sure === p?.id + '-' + c.id;
+        return {
+          sure: sure,
+          label: (sure ? 'Confirm ' : 'Vote ') + c.short,
+          pick: need(() =>
+            sure
+              ? app.run(
+                  () => api.votePoll(p.id, r.id, c.id),
+                  () => app.setState({ sure: null }),
+                )
+              : app.setState({ sure: p.id + '-' + c.id }),
+          ),
+        };
+      }),
+      sure: !!p && !!s.sure && s.sure.startsWith(p.id + '-'),
       following: fo,
       fLabel: fo ? 'Following' : 'Follow',
       fBg: btn(fo)[0],
       fFg: btn(fo)[1],
-      follow: () => app.setState({ follow: Object.assign({}, follow, { [r.id]: !fo }) }),
+      follow: setFollow(r),
+      canRegister: !!p && p.status === 'upcoming',
       registered: rg,
       rLabel: rg ? 'Registered' : 'Register',
       rBg: btn(rg)[0],
       rFg: btn(rg)[1],
-      register: () => app.setState({ reg: Object.assign({}, regs, { [r.id]: !rg }) }),
-      openLabel: 'Open ' + r.seatLabel + ' poll, ' + juris(r),
-      open: () => {
-        app.setState({
-          from: origin(),
-          screen: 'compare',
-          seat: r.seat,
-          region: r.national ? s.region : r.region,
-          q: '',
-          sight: 0,
-          open: { fields: false, poll: true },
-        });
-        later('[data-poll]');
-      },
+      register: needUser(() => app.run(() => api.register(mine.id, p.id, !rg))),
+      openLabel: 'Open ' + r.seatLabel + ' poll, ' + areaOf(r),
+      open: openPoll(r),
     };
   };
-  const mine2 = (r) => follow[r.id] || pvote[r.id] !== undefined || regs[r.id];
+  const has = (map) => (r) => !!r.poll && !!mine && mine[map][r.poll.id] !== undefined;
   const LISTS = {
-    following: RACES.filter((r) => follow[r.id]),
-    voted: RACES.filter((r) => pvote[r.id] !== undefined),
-    registered: RACES.filter((r) => regs[r.id]),
-    completed: RACES.filter((r) => r.closed && mine2(r)),
-    updates: RACES.filter((r) => follow[r.id] && !r.closed && !r.national && (r.mv[0] || r.mv[1])),
+    following: races.filter((r) => follow[r.id]),
+    voted: races.filter(has('votes')),
+    registered: races.filter(has('registered')),
+    completed: races.filter((r) => r.poll?.status === 'closed' && (follow[r.id] || has('votes')(r))),
   };
   const TABS = [
     [
@@ -653,23 +618,16 @@ export function buildView(app) {
       'No closed polls yet.',
       'Polls you followed or voted in move here when they close.',
     ],
-    [
-      'updates',
-      'Updates',
-      'No changes since your last visit.',
-      'Followed polls show here when standings move.',
-    ],
   ];
   const ptab = LISTS[s.ptab] ? s.ptab : 'following',
     tabDef = TABS.find((t) => t[0] === ptab),
     list = LISTS[ptab];
-  const moreP =
-    ptab === 'following' ? RACES.filter((r) => (r.national || r.region === loc.county) && !follow[r.id]) : [];
+  const moreP = ptab === 'following' ? LOCAL.filter((r) => r.id && !follow[r.id]) : [];
   const pv = {
     area: areaLine,
     empty: !list.length,
-    emptyTitle: tabDef[2],
-    emptySub: tabDef[3],
+    emptyTitle: loading ? 'Loading polls\u2026' : tabDef[2],
+    emptySub: loading ? '' : tabDef[3],
     cards: list.map(pcard),
     more: moreP.map(pcard),
     hasMore: moreP.length > 0,
@@ -687,55 +645,31 @@ export function buildView(app) {
       };
     }),
   };
-  const tick = s.tick || 0,
-    likes = s.likes || {},
-    saves = s.saves || {},
+  const saves = s.saves || {},
     shared = s.shared || {};
-  const hsh = (t) => {
-    let x = 7;
-    for (let i = 0; i < t.length; i++) x = (Math.imul(x, 31) + t.charCodeAt(i)) >>> 0;
-    x ^= x >>> 15;
-    x = Math.imul(x, 739982445) >>> 0;
-    x ^= x >>> 12;
-    x = Math.imul(x, 695872825) >>> 0;
-    x ^= x >>> 15;
-    return x >>> 0;
-  };
-  const nm1 = (c) => c.short || c.name.split(' ')[0];
-  const num = (n) => (n > 0 ? String(n) : '');
+  const num = (n) => (n > 0 ? n.toLocaleString('en') : '');
   const goProfile = (r, j) => () => {
-    app.setState({
-      pick: Object.assign({}, picks, { [r.id]: null }),
-      from: origin(),
-      screen: 'compare',
-      seat: r.seat,
-      region: r.national ? s.region : r.region,
-      q: '',
-      sight: j,
-      sheet: false,
-      set: false,
-    });
+    goRace(r, { pick: Object.assign({}, picks, { [r.id]: null }), sight: Math.min(j, 1) });
     later(null);
   };
   const goTalk = (r, j) => () =>
     app.setState({
       pick: Object.assign({}, picks, { [r.id]: null }),
       seat: r.seat,
-      region: r.national ? s.region : r.region,
+      focus: r.id,
       q: '',
-      sight: j,
+      sight: Math.min(j, 1),
       act: 'cms',
       comm: false,
     });
-  const fbar = (id, text, onComment, plain) => {
-    const lk = !!likes[id],
+  const fbar = (id, text, likes, comments, onComment) => {
+    const lk = !!mine?.likes[id],
       sv = !!saves[id],
-      sh = !!shared[id],
-      h = hsh(id);
+      sh = !!shared[id];
     return {
-      cN: num(plain ? 0 : 3 + (h % 40)),
-      sN: num((plain ? 0 : 1 + ((h >>> 3) % 25)) + (sh ? 1 : 0)),
-      lN: num((plain ? 0 : 12 + ((h >>> 5) % 240)) + (lk ? 1 : 0)),
+      cN: num(comments),
+      sN: '',
+      lN: num(likes),
       liked: lk,
       saved: sv,
       shared: sh,
@@ -746,137 +680,87 @@ export function buildView(app) {
       shareFg: sh ? 'var(--pos-text)' : 'var(--muted)',
       saveLabel: sv ? 'Saved' : 'Save',
       comment: onComment,
-      like: () => app.setState({ likes: Object.assign({}, likes, { [id]: !lk }) }),
+      like: needUser(() => app.run(() => api.like(mine.id, id, !lk))),
       save: () => app.setState({ saves: Object.assign({}, saves, { [id]: !sv }) }),
       share: () => {
         app.setState({ shared: Object.assign({}, shared, { [id]: true }) });
-        try {
-          if (typeof navigator !== 'undefined' && navigator.share)
-            navigator.share({ title: 'Mtaji Connect', text: text }).catch(() => {});
-        } catch (e) {}
+        if (navigator.share)
+          navigator.share({ title: 'Mtaji Connect', text: text, url: location.origin }).catch(() => {});
       },
     };
   };
-  const openPoll = (r) => () => {
-    app.setState({
-      from: origin(),
-      screen: 'compare',
-      seat: r.seat,
-      region: r.national ? s.region : r.region,
-      q: '',
-      sight: 0,
-      open: { fields: false, poll: true },
-    });
-    later('[data-poll]');
+  const frow = (r, i) => {
+    const [x, y] = r.cands,
+      fo = !!follow[r.id],
+      xs = share(r, x),
+      ys = share(r, y),
+      pct = (n) => (n === null ? '\u2014' : n + '%');
+    return Object.assign(
+      fbar('poll-' + r.poll.id, r.seatLabel + ' poll, ' + areaOf(r), r.poll.likes, 0, goTalk(r, 0)),
+      {
+        rank: String(i + 1),
+        title: r.seatLabel + ' Poll',
+        where: areaOf(r),
+        stat: pollStats(r.poll),
+        line: x.short + ' ' + pct(xs) + ' \u00b7 ' + y.short + ' ' + pct(ys),
+        w: xs === null || xs + ys === 0 ? '0%' : Math.round((xs * 100) / (xs + ys)) + '%',
+        barBg: xs === null ? 'var(--surface2)' : 'var(--charbar)',
+        openLabel: 'Open ' + r.seatLabel + ' poll, ' + areaOf(r),
+        open: openPoll(r),
+        saved: fo,
+        saveFg: fo ? 'var(--text)' : 'var(--muted)',
+        saveFill: fo ? 'currentColor' : 'none',
+        saveLabel: fo ? 'Following this poll' : 'Follow this poll',
+        save: setFollow(r),
+      },
+    );
   };
-  const frow = (r, i, stat) => {
-    const isReal = !!r.national,
-      top = r.cands.slice(0, 2),
-      fo = !!follow[r.id];
-    return Object.assign(fbar('poll-' + r.id, r.seatLabel + ' poll, ' + juris(r), goTalk(r, 0), isReal), {
-      rank: String(i + 1),
-      title: r.seatLabel + ' Poll',
-      where: juris(r),
-      stat: stat,
-      line: isReal
-        ? nm1(top[0]) + ' \u2014 \u00b7 ' + nm1(top[1]) + ' \u2014'
-        : nm1(top[0]) + ' ' + top[0].poll + '% \u00b7 ' + nm1(top[1]) + ' ' + top[1].poll + '%',
-      w: isReal ? '0%' : Math.round((top[0].poll * 100) / (top[0].poll + top[1].poll)) + '%',
-      barBg: isReal ? 'var(--surface2)' : 'var(--charbar)',
-      openLabel: 'Open ' + r.seatLabel + ' poll, ' + juris(r),
-      open: openPoll(r),
-      saved: fo,
-      saveFg: fo ? 'var(--text)' : 'var(--muted)',
-      saveFill: fo ? 'currentColor' : 'none',
-      saveLabel: fo ? 'Following this poll' : 'Follow this poll',
-      save: () => app.setState({ follow: Object.assign({}, follow, { [r.id]: !fo }) }),
-    });
-  };
-  const heat = (r) => Math.round(r.n / 40) + (hsh(tick + ':' + r.id) % 160);
-  const fpoll = s.fpoll === 'recent' ? 'recent' : 'trending',
-    AGE = { 'Updated 2h ago': 0, 'Updated 6h ago': 1, 'Updated yesterday': 2 };
-  const fpolls =
+  const fpoll = s.fpoll === 'recent' ? 'recent' : 'trending';
+  const fpolls = (
     fpoll === 'trending'
-      ? RACES.filter((r) => !r.national && !r.closed)
-          .map((r) => [heat(r), r])
-          .sort((x, y) => y[0] - x[0])
-          .slice(0, 3)
-          .map((x, i) => frow(x[1], i, '+' + x[0] + ' responses this hour \u00b7 sample'))
-      : RACES.filter((r) => r.national || r.region === loc.county)
-          .sort((x, y) => (x.national ? -1 : AGE[x.upd]) - (y.national ? -1 : AGE[y.upd]))
-          .slice(0, 4)
-          .map((r, i) =>
-            frow(
-              r,
-              i,
-              r.national
-                ? 'Standings not yet sourced'
-                : r.upd + ' \u00b7 ' + r.n.toLocaleString('en') + ' responses \u00b7 sample',
-            ),
-          );
-  const pool = [];
-  let ci = 0;
-  RACES.filter((r) => !r.national && r.region === loc.county).forEach((r) =>
-    r.cands.slice(0, 2).forEach((c, j) => {
-      const key = r.id + '-' + j,
-        where = juris(r),
-        base = { open: goProfile(r, j), ctx: c.name + ' \u00b7 ' + r.seatLabel + ' \u00b7 ' + where };
-      let step = 0;
-      const at = ci++;
-      const mk = (id, o, first) =>
-        pool.push(
-          Object.assign(fbar(id, o.text, goTalk(r, j)), base, o, { id: id, rank: first ? -1 : at + step++ }),
+      ? trending.map((id) => races.find((r) => r.id === id)).filter((r) => r?.poll)
+      : LOCAL.filter((r) => r.poll).sort((x, y) => y.poll.opens - x.poll.opens)
+  )
+    .slice(0, 4)
+    .map(frow);
+  const pool = LOCAL.flatMap((r) =>
+    r.cands.slice(0, r.count).flatMap((c, j) => {
+      const base = { open: goProfile(r, j), ctx: c.name + ' \u00b7 ' + r.seatLabel + ' \u00b7 ' + areaOf(r) };
+      return c.updates
+        .map((u) =>
+          Object.assign(fbar('u' + u.id, u.title, u.likes, c.comments.length, goTalk(r, j)), base, {
+            id: 'u' + u.id,
+            at: u.created_at,
+            type: 'u',
+            who: c.name,
+            ini: c.short.charAt(0),
+            avBg: j ? 'var(--char)' : 'var(--green)',
+            avFg: '#ffffff',
+            tag: KINDS[u.kind],
+            meta: 'Official channel \u00b7 ' + when(u),
+            text: u.title,
+            more: u.body,
+          }),
+        )
+        .concat(
+          c.comments.map((m) =>
+            Object.assign(fbar('c' + m.id, m.body, m.likes, 0, goTalk(r, j)), base, {
+              id: 'c' + m.id,
+              at: m.created_at,
+              type: 'c',
+              who: m.author_name,
+              ini: m.author_name.charAt(0).toUpperCase(),
+              avBg: 'var(--surface2)',
+              avFg: 'var(--text)',
+              tag: 'Comment',
+              meta: ago(m.created_at),
+              text: m.body,
+              more: 'In the ' + areaOf(r) + ' discussion.',
+            }),
+          ),
         );
-      const upd = (u, tag, when) => ({
-        type: 'u',
-        who: c.name,
-        ini: c.name.charAt(0),
-        avBg: j ? 'var(--char)' : 'var(--green)',
-        avFg: '#ffffff',
-        tag: tag,
-        meta: 'Official channel \u00b7 ' + when + ' \u00b7 sample',
-        text: u.text,
-        more: u.x,
-      });
-      const cmt = (m, i) => {
-        const w = m.meta.split(' \u00b7 ');
-        return {
-          type: 'c',
-          who: w[0],
-          ini: w[0].charAt(0),
-          avBg: 'var(--surface2)',
-          avFg: 'var(--text)',
-          tag: 'Comment',
-          meta: 'via ' + (i % 2 ? 'Mtaji Connect' : 'WhatsApp') + ' \u00b7 ' + w[1] + ' ago \u00b7 sample',
-          text: m.text,
-          more: 'In the ' + where + ' discussion.',
-        };
-      };
-      ((s.posts || {})[key] || []).forEach((t, i, xs) =>
-        mk(
-          key + '-m' + (xs.length - i),
-          {
-            type: 'c',
-            who: 'You',
-            ini: 'Y',
-            avBg: 'var(--surface2)',
-            avFg: 'var(--text)',
-            tag: 'Comment',
-            meta: 'via Mtaji Connect \u00b7 now',
-            text: t,
-            more: 'In the ' + where + ' discussion.',
-          },
-          true,
-        ),
-      );
-      mk(key + '-u0', upd(c.up[0], 'Report', c.up[0].time));
-      mk(key + '-c0', cmt(c.cm[0], 0));
-      mk(key + '-e', upd(c.ev, 'Upcoming', c.ev.when));
-      mk(key + '-u1', upd(c.up[1], 'Announcement', c.up[1].time));
-      mk(key + '-c1', cmt(c.cm[1], 1));
     }),
-  );
-  pool.sort((x, y) => x.rank - y.rank);
+  ).sort((x, y) => (x.at < y.at ? 1 : -1));
   const FT = [
     ['all', 'All', 'Nothing here yet.', 'Updates and comments from your area show here.'],
     [
@@ -898,7 +782,7 @@ export function buildView(app) {
         : ftab === 'comments'
           ? pool.filter((x) => x.type === 'c')
           : pool
-  ).slice(0, 8);
+  ).slice(0, 20);
   const onOff = (on) => ({
     on: on,
     bg: on ? 'var(--pill-bg)' : 'var(--surface)',
@@ -908,11 +792,16 @@ export function buildView(app) {
     polls: fpolls,
     posts: fposts,
     empty: !fposts.length,
-    emptyTitle: ftDef[2],
-    emptySub: ftDef[3],
+    pollsEmpty: loading
+      ? 'Loading polls\u2026'
+      : fpolls.length
+        ? ''
+        : 'No polls are open yet. They show here as soon as they are.',
+    emptyTitle: loading ? 'Loading\u2026' : ftDef[2],
+    emptySub: loading ? '' : ftDef[3],
     live:
       fpoll === 'trending'
-        ? 'Ranked by activity. Refreshes on its own every few seconds.'
+        ? 'Open polls across Kenya, most votes first.'
         : 'Newest first: Kenya, then ' + loc.county + '.',
     ptabs: [
       ['trending', 'Trending'],
@@ -928,97 +817,79 @@ export function buildView(app) {
       Object.assign(onOff(t[0] === ftab), { label: t[1], pick: () => app.setState({ ftab: t[0] }) }),
     ),
   };
-  const user = s.user,
-    step = s.acct,
-    digits = (t) => (t || '').replace(/\D/g, '');
-  const openAcct = (to) => () =>
-    app.setState({ acct: to, gate: false, aErr: '', aPin: '', aId: '', aAgree: false });
+  const step = s.acct,
+    isEntry = step === 'phone' || step === 'new';
+  const openAcct = (to) => () => app.setState({ acct: to, gate: false, aErr: '', aPin: '' });
+  const editProfile = () =>
+    app.setState({
+      acct: 'details',
+      gate: false,
+      aErr: '',
+      aName: mine.name === 'Citizen' ? '' : mine.name,
+      aHome: mine.home || loc,
+    });
   const fail = (msg) => app.setState({ aErr: msg });
   const me = {
-    signedIn: !!user,
-    signedOut: !user,
-    name: user ? user.name : 'Guest',
-    ini: user ? user.name.charAt(0).toUpperCase() : '',
-    status: user ? 'Verified ID holder' : 'Not verified',
-    stBg: user ? 'var(--greentint)' : 'var(--surface2)',
-    stFg: user ? 'var(--pos-text)' : 'var(--muted)',
-    avBg: user ? 'var(--green)' : 'var(--surface2)',
-    avFg: user ? '#ffffff' : 'var(--muted)',
-    note: user
-      ? 'You can vote, comment and validate in ' +
-        (whole ? loc.county + ' County' : loc.cons + ', ' + loc.county) +
-        '.'
-      : 'Log in or sign up with your national ID to vote, comment and validate.',
-    login: openAcct('login'),
-    signup: openAcct('details'),
-    logout: () => app.setState({ user: null }),
+    signedIn: !!mine,
+    signedOut: !mine,
+    verified: !!mine?.verified,
+    name: mine ? mine.name : 'Guest',
+    ini: mine ? mine.name.charAt(0).toUpperCase() : '',
+    status: mine?.verified ? 'Verified ID holder' : mine ? 'ID not checked yet' : 'Not signed in',
+    stBg: mine?.verified ? 'var(--greentint)' : 'var(--surface2)',
+    stFg: mine?.verified ? 'var(--pos-text)' : 'var(--muted)',
+    avBg: mine ? 'var(--green)' : 'var(--surface2)',
+    avFg: mine ? '#ffffff' : 'var(--muted)',
+    note: !mine
+      ? 'Sign in or create an account to register for polls and like posts.'
+      : mine.verified
+        ? 'You can vote, comment and validate in ' +
+          (mine.home ? mine.home.ward + ', ' + mine.home.cons : 'your area') +
+          '.'
+        : 'Voting and commenting open to you once your national ID has been checked.',
+    login: openAcct('phone'),
+    edit: editProfile,
+    logout: () => app.run(() => api.signOut()),
   };
   const AC = {
-    login: [
+    phone: ['Account', 'Sign In', 'Use your phone number and your PIN.', 'Sign In'],
+    new: [
       'Account',
-      'Log In',
-      'Welcome back. Use the phone number on your account.',
-      'Log In',
-      'New Here? Sign Up',
-      'details',
+      'Create Your Account',
+      'Choose a secret PIN of at least 6 digits. You need it each time you sign in.',
+      'Create Account',
     ],
     details: [
-      'Step 1 of 2',
-      'Create Your Account',
-      'Use your name exactly as it appears on your national ID.',
-      'Continue',
-      'Have An Account? Log In',
-      'login',
+      'Your profile',
+      'Your Name And Home Area',
+      'Use your name as it appears on your national ID. Others see only your first name.',
+      'Save',
     ],
-    verify: [
-      'Step 2 of 2',
-      'Verify Your ID',
-      'One account per national ID, so every vote and comment comes from a real citizen.',
-      'Verify My ID',
-      'Back',
-      'details',
+    unverified: [
+      'Almost there',
+      'ID Checks Are Not Open Yet',
+      'One account per national ID keeps every vote real. Until ID checks open, you can follow polls, register for them and like posts.',
+      'Got It',
     ],
-    done: [
-      'Account ready',
-      'You Are Verified',
-      'You can now vote, comment and validate candidates.',
-      'Done',
-      '',
-      null,
-    ],
-  }[step] || ['', '', '', '', '', null];
-  const stepNo = step === 'details' ? 0 : step === 'verify' ? 1 : 2;
+  }[step] || ['', '', '', ''];
   const acGo = () => {
-    if (step === 'login') {
-      if (digits(s.aPhone).length < 9) return fail('Enter a valid phone number.');
-      if (digits(s.aPin).length < 4) return fail('Enter your 4-digit PIN.');
-      return app.setState({
-        user: { name: s.known || 'Citizen' },
-        acct: null,
-        gate: false,
-        aPin: '',
-        aErr: '',
-      });
+    if (s.busy) return;
+    if (isEntry) {
+      const phone = api.toPhone(s.aPhone),
+        pin = s.aPin.trim();
+      if (!phone) return fail('Enter a valid phone number, like 0712 345 678.');
+      const problem = step === 'new' ? api.weakPin(pin, phone) : pin ? null : 'Enter your PIN.';
+      if (problem) return fail(problem);
+      return app.enter(step === 'new' ? api.createAccount : api.signIn, phone, pin);
     }
     if (step === 'details') {
-      if ((s.aName || '').trim().length < 3) return fail('Enter your full name as it appears on your ID.');
-      if (digits(s.aPhone).length < 9) return fail('Enter a valid phone number.');
-      if (digits(s.aPin).length < 4) return fail('Create a 4-digit PIN.');
-      return app.setState({ acct: 'verify', aErr: '' });
-    }
-    if (step === 'verify') {
-      if (!/^\d{6,9}$/.test((s.aId || '').trim())) return fail('Enter the number on your national ID.');
-      if (!s.aAgree) return fail('Tick the box to allow the ID check.');
       const name = s.aName.trim();
-      return app.setState({
-        user: { name: name },
-        known: name,
-        acct: 'done',
-        aId: '',
-        aPin: '',
-        aAgree: false,
-        aErr: '',
-      });
+      if (name.length < 3) return fail('Enter your full name as it appears on your ID.');
+      return app.run(
+        () => api.saveProfile(mine.id, name, s.aHome),
+        () => app.setState({ acct: null, gate: false, loc: s.aHome, focus: null }),
+        'aErr',
+      );
     }
     app.setState({ acct: null, gate: false, aErr: '' });
   };
@@ -1027,55 +898,43 @@ export function buildView(app) {
     kicker: AC[0],
     title: AC[1],
     sub: AC[2],
-    cta: AC[3],
-    altLabel: AC[4],
-    hasAlt: !!AC[5],
-    alt: () => app.setState({ acct: AC[5], aErr: '' }),
+    cta: s.busy ? 'One Moment\u2026' : AC[3],
+    altLabel: step === 'new' ? 'I Already Have An Account' : 'New Here? Create An Account',
+    hasAlt: isEntry,
+    alt: () => app.setState({ acct: step === 'new' ? 'phone' : 'new', aErr: '' }),
     go: acGo,
-    close: () => app.setState({ acct: null, gate: false, aErr: '', aPin: '', aId: '', aAgree: false }),
-    gate: !!s.gate && step !== 'done' && step !== 'login',
-    isLogin: step === 'login',
+    close: () => app.setState({ acct: null, gate: false, aErr: '', aPin: '' }),
+    gate: !!s.gate && isEntry,
+    isEntry: isEntry,
+    isNew: step === 'new',
     isDetails: step === 'details',
-    isVerify: step === 'verify',
-    isDone: step === 'done',
-    steps: step === 'details' || step === 'verify' || step === 'done',
-    stepLabel: 'Step ' + (stepNo + 1) + ' of 3',
-    segs: ['Your details', 'ID check', 'Verified'].map((l, i) => ({
-      label: l,
-      bg: i <= stepNo ? 'var(--green)' : 'var(--line)',
-      fg: i <= stepNo ? 'var(--text)' : 'var(--muted)',
-    })),
-    name: s.aName || '',
-    phone: s.aPhone || '',
-    pin: s.aPin || '',
-    id: s.aId || '',
+    name: s.aName,
+    phone: s.aPhone,
+    pin: s.aPin,
     onName: set1('aName'),
     onPhone: set1('aPhone'),
     onPin: set1('aPin'),
-    onId: set1('aId'),
-    agree: !!s.aAgree,
-    onAgree: () => app.setState({ aAgree: !s.aAgree, aErr: '' }),
-    boxBg: s.aAgree ? 'var(--green)' : 'rgba(0,0,0,0)',
-    boxRing: s.aAgree ? 'var(--green)' : 'var(--muted)',
+    home: step === 'details' ? placePickers(s.aHome, (at) => app.setState({ aHome: at, aErr: '' })) : [],
     hasErr: !!s.aErr,
-    err: s.aErr || '',
+    err: s.aErr,
     errFg: redFg,
-    doneName: user ? user.name : '',
     foot:
-      step === 'done'
-        ? 'Prototype: no real ID check was made.'
-        : 'Prototype: nothing you type here is stored or sent.',
+      step === 'details'
+        ? 'Your home area decides which races you can vote in.'
+        : step === 'unverified'
+          ? ''
+          : 'Your phone number is never shown to anyone. Never share your PIN: we will not ask you for it.',
   };
-  const qq = (s.q || '').trim().toLowerCase();
+  const qq = q.toLowerCase();
   if (!app._places) {
     const cA = [],
       kA = [],
       wA = [];
-    Object.keys(LOC).forEach((c) => {
+    Object.keys(PLACES).forEach((c) => {
       cA.push({ l: c.toLowerCase(), name: c, sub: 'County', county: c });
-      Object.keys(LOC[c]).forEach((k) => {
+      Object.keys(PLACES[c]).forEach((k) => {
         kA.push({ l: k.toLowerCase(), name: k, sub: 'Constituency \u00b7 ' + c, county: c, cons: k });
-        LOC[c][k].forEach((w) =>
+        PLACES[c][k].forEach((w) =>
           wA.push({
             l: w.toLowerCase(),
             name: w,
@@ -1109,21 +968,36 @@ export function buildView(app) {
               loc: {
                 county: x.county,
                 cons: cons,
-                ward: x.ward || (x.cons ? LOC[x.county][cons][0] : an[1]),
+                ward: x.ward || (x.cons ? PLACES[x.county][cons][0] : an[1]),
               },
-              region: x.county,
+              focus: null,
               seat: x.ward ? 'mca' : x.cons ? 'mp' : 'gov',
               q: '',
               more: false,
-              follow: s.follow,
             });
           },
         }));
-  const nC = cur.cands.length,
+  // Candidates and seats that match come before places.
+  if (scr === 'home' && qq.length > 1) {
+    const at = (r) => ({ focus: r.id, seat: r.seat, q: '', more: false });
+    const seats = SEATS.filter((x) => x.label.toLowerCase().startsWith(qq)).map((x) => ({
+      name: x.label,
+      sub: areaOf(LOCAL.find((r) => r.seat === x.id)),
+      pick: () => app.setState({ seat: x.id, focus: null, q: '' }),
+    }));
+    const people = (s.hits || []).map((h) => ({
+      name: h.name,
+      sub: h.race.seatLabel + ' \u00b7 ' + areaOf(h.race),
+      pick: () => app.setState(at(h.race)),
+    }));
+    sugs.unshift(...people, ...seats);
+    sugs.length = Math.min(sugs.length, 6);
+  }
+  const nC = cur.count,
     sel = (s.cmpSel || []).filter((i) => i < nC),
     ready = sel.length === 2,
     ord = sel.slice().sort((x, y) => x - y);
-  const short = (c) => c.short || c.name.split(' ')[0];
+  const short = (c) => c.short;
   const cmp = {
     show: nC > 2,
     many: nC > 2,
@@ -1131,7 +1005,7 @@ export function buildView(app) {
     sub: cur.seatLabel + ' \u00b7 ' + room + ' \u00b7 ' + nC + ' candidates',
     hint:
       nC > 2
-        ? 'Pick any two. Ranked by current poll standing' + (real ? '.' : ' (sample).')
+        ? 'Pick any two. Ranked by current poll standing.'
         : 'Only two candidates are on file for this race. Others appear here once they are added with a source.',
     cta: ready
       ? 'Compare ' + short(cur.cands[ord[0]]) + ' And ' + short(cur.cands[ord[1]])
@@ -1147,14 +1021,14 @@ export function buildView(app) {
       const rail = document.querySelector('[data-rail]');
       if (rail) rail.scrollTo({ left: 0, behavior: 'auto' });
     },
-    rows: cur.cands.map((c, i) => {
+    rows: cur.cands.slice(0, nC).map((c, i) => {
       const on = sel.indexOf(i) >= 0,
         firstPick = on && i === ord[0];
       return {
         rank: String(i + 1),
         name: c.name,
         party: c.party,
-        poll: real ? '\u2014' : c.poll + '%',
+        poll: share(cur, c) === null ? '\u2014' : share(cur, c) + '%',
         on: on,
         tag: on ? (firstPick ? 'First' : 'Second') : '',
         tagFg: firstPick ? 'var(--pos-text)' : 'var(--text)',
@@ -1182,28 +1056,28 @@ export function buildView(app) {
     locs: locs,
     pv: pv,
     mf: mf,
-    preds: preds,
-    predEmpty: !preds.length,
     predOpen: showNav && !!s.pred,
     openPred: () => app.setState({ pred: true }),
     closePred: () => app.setState({ pred: false }),
     predHint: 'On Mtajiri.com \u00b7 ' + room,
     predSub: cur.seatLabel + ' \u00b7 ' + room,
-    predFoot: real
-      ? 'Predictions come only from Mtajiri.com. None are created here.'
-      : 'Sample cards to show the layout. Live cards come only from Mtajiri.com.',
+    predFoot: 'Predictions come only from Mtajiri.com. None are created here.',
     actOpen: showNav && !!act,
     act: actV,
     closeAct: () => app.setState({ act: null }),
-    actA: openAct('cand', 0),
-    actB: openAct('cand', 1),
-    actUps: openAct('ups'),
-    actCms: openAct('cms'),
+    actA: A.empty ? null : openAct('cand', 0),
+    actB: B.empty ? null : openAct('cand', 1),
+    actUps: S.empty ? null : openAct('ups'),
+    actCms: S.empty ? null : openAct('cms'),
     draft: s.draft || '',
     onDraft: (e) => app.setState({ draft: e.target.value }),
     post: post,
   };
   return Object.assign(extra, {
+    notice: s.notice,
+    clearNotice: () => app.setState({ notice: '' }),
+    failed: status === 'failed',
+    retry: () => app.refresh(),
     themeClass: dark ? 'app dark' : 'app',
     themeLabel: dark ? 'Switch to light view' : 'Switch to dark view',
     toggleTheme: () => app.setState({ dark: !dark }),
@@ -1216,43 +1090,33 @@ export function buildView(app) {
     showNav: showNav,
     sheetOpen: showMani && sheet,
     q: s.q,
-    onQ: (e) => app.setState({ q: e.target.value, more: false }),
-    region: real ? 'Kenya' : juris(cur).replace(/ (County|Constituency|Ward)$/, ''),
-    regionOpts: [],
-    placeLabel: real
-      ? 'Kenya'
-      : cur.region !== loc.county
-        ? cur.region
-        : cur.seat === 'mp'
-          ? loc.cons
-          : cur.seat === 'mca'
-            ? loc.ward
-            : cur.region,
-    placeAria: 'Location: ' + (real ? 'Kenya' : juris(cur)) + '. Change location',
+    onQ: (e) => app.search(e.target.value),
+    region: room.replace(/ (County|Constituency|Ward)$/, ''),
+    placeLabel: room.replace(/ (County|Constituency|Ward)$/, ''),
+    placeAria: 'Location: ' + room + '. Change location',
     openLoc: () => app.setState({ locSheet: true, more: false }),
     closeLoc: () => app.setState({ locSheet: false }),
     locOpen: scr === 'home' && !!s.locSheet,
-    allKenya: () => app.setState({ seat: 'pres', locSheet: false, q: '', more: false }),
+    allKenya: () => app.setState({ seat: 'pres', focus: null, locSheet: false, q: '', more: false }),
     locHint:
       'Your MP comes from your constituency and your MCA from your ward. This also sets Your Area in Settings.',
     hasSugs: sugs.length > 0,
     sugs: sugs,
-    blurb: real
-      ? 'Two Declared Candidates For 2027. Verified Records And Polls Appear Here As They Are Sourced.'
-      : 'The Top Two In The ' + juris(cur) + ' Poll. Compare Their Records, Then Rate Their Pledges.',
-    onRegion: (e) => {
-      const to = e.target.value;
-      if (to === 'Kenya') app.setState({ seat: 'pres', q: '', more: false });
-      else app.setState({ region: to, seat: cur.seat === 'pres' ? 'gov' : cur.seat, q: '', more: false });
-    },
-    seats: d.seats.map((st) => {
+    blurb: loading
+      ? 'Loading Candidates\u2026'
+      : !cur.count
+        ? 'No Candidates For ' + room + ' Yet. They Appear Here Once They Are Added With A Source.'
+        : cur.poll?.total
+          ? 'The Top Candidates In The ' + room + ' Poll. Compare Their Records, Then Rate Their Pledges.'
+          : 'Candidates For 2027. Verified Records And Polls Appear Here As They Are Sourced.',
+    seats: SEATS.map((st) => {
       const on = st.id === cur.seat;
       return {
         label: st.label,
         on: on,
         bg: on ? '#ffffff' : 'rgba(255,255,255,0.12)',
         fg: on ? '#0c0c0c' : '#ffffff',
-        pick: () => app.setState({ seat: st.id, region: homeRegion, q: '', more: false }),
+        pick: () => app.setState({ seat: st.id, focus: null, q: '', more: false }),
       };
     }),
     openFields: !!open.fields,
@@ -1289,21 +1153,19 @@ export function buildView(app) {
         app.setState({ sight: i });
       }
     },
-    validate: need(() => app.setState({ valid: Object.assign({}, s.valid || {}, { [vKey]: !valid }) })),
+    validate: S.empty ? null : need(() => app.run(() => api.validate(mine.id, S.id, !valid))),
     sg: {
       name: S.name,
       first: S.first,
       party: S.party,
       pollTag: S.pollTag,
       rating: S.rating,
-      gs: S.gs,
-      hasGs: S.hasGs,
       color: S.color,
-      msText: real ? 'Pending' : S.ms + '/6',
-      msLabel: real ? 'Campaign milestones pending' : S.ms + ' of 6 campaign milestones reached',
+      msText: !S.msKnown ? 'Pending' : S.ms + '/6',
+      msLabel: !S.msKnown ? 'Campaign milestones pending' : S.ms + ' of 6 campaign milestones reached',
       segs: segs('var(--line)'),
       segsD: segs('rgba(255,255,255,0.18)'),
-      next: real
+      next: !S.msKnown
         ? 'Awaiting verified campaign data'
         : S.msNext
           ? 'Next: ' + S.msNext
@@ -1311,54 +1173,54 @@ export function buildView(app) {
       ups: ups,
       noUps: !ups.length,
       noCms: !cms.length,
-      room: room + (real ? '' : ' \u00b7 sample'),
-      upsEmpty:
-        'No channel connected yet. Updates show here only from this candidate\u2019s authorised channel.',
-      cmsEmpty: 'No comments yet. Tap + to start this discussion.',
+      room: room,
+      upsEmpty: 'No updates yet. They come only from this candidate\u2019s authorised channel.',
+      cmsEmpty: S.empty
+        ? 'Opens once a candidate is added.'
+        : 'No comments yet. Tap + to start this discussion.',
       cms: cms,
       valid: valid,
       valLabel: valid ? 'Validated' : 'Validate Candidate',
       valBg: valid ? 'var(--green-press)' : 'var(--green)',
       valCircle: valid ? '#ffffff' : 'rgba(255,255,255,0.22)',
       valTick: valid ? '#008a39' : '#ffffff',
-      valCount: (S.val + (valid ? 1 : 0)).toLocaleString('en'),
-      valRest:
-        (S.val + (valid ? 1 : 0) === 1 ? 'citizen has validated ' : 'citizens have validated ') + S.first,
+      valCount: S.val.toLocaleString('en'),
+      valRest: (S.val === 1 ? 'citizen has validated ' : 'citizens have validated ') + S.first,
     },
-    fields: d.F.map((n, i) =>
-      real
-        ? { name: n, a: '\u2014', b: '\u2014', aW: '0%', bW: '0%' }
-        : { name: n, a: A.f[i], b: B.f[i], aW: A.f[i] + '%', bW: B.f[i] + '%' },
-    ),
-    fieldsHint: real
-      ? 'Not yet rated'
-      : leadsA > leadsB
-        ? A.first + ' leads ' + leadsA + ' of 5'
-        : leadsB > leadsA
-          ? B.first + ' leads ' + leadsB + ' of 5'
-          : 'Level',
-    pollHint: real ? 'Not yet sourced' : A.poll + '% vs ' + B.poll + '%',
-    pollRows: cur.cands.map((c, i) => ({
-      name: c.name,
-      pollText: real ? '\u2014' : c.poll + '%',
-      w: real ? '0%' : Math.min(100, c.poll * 2) + '%',
-      color: i === pr[0] ? 'var(--bar)' : i === pr[1] ? 'var(--charbar)' : 'var(--muted)',
+    fields: FIELDS.map((n, i) => ({
+      name: n,
+      a: val(A.f[i]),
+      b: val(B.f[i]),
+      aW: wid(A.f[i]),
+      bW: wid(B.f[i]),
     })),
+    fieldsHint: lead(A.f, B.f) || 'Not yet rated',
+    pollHint:
+      A.poll === null || B.poll === null
+        ? { upcoming: 'Opening soon', open: 'No votes yet' }[cur.poll?.status] || 'Not open yet'
+        : A.poll + '% vs ' + B.poll + '%',
+    pollRows: cur.cands.map((c, i) => {
+      const n = c.empty ? null : share(cur, c);
+      return {
+        name: c.name,
+        pollText: n === null ? '\u2014' : n + '%',
+        w: wid(n),
+        color: i === pr[0] ? 'var(--bar)' : i === pr[1] ? 'var(--charbar)' : 'var(--muted)',
+      };
+    }),
     seatLabel: cur.seatLabel,
-    noMatch: noMatch,
+    noMatch: scr === 'home' && qq.length > 1 && !sugs.length,
+    noMatchText: 'No match yet. Try a name, a county, a constituency, a ward or a seat.',
     a: A,
     b: B,
     pair: pairM,
     hasMore: extras.length > 0,
     moreCount: extras.length,
-    moreOpen: false,
-    extras: extras,
     toggleMore: cmp.open,
     go: () =>
       app.setState({
         from: null,
         screen: 'compare',
-        region: homeRegion,
         seat: cur.seat,
         q: '',
         more: false,

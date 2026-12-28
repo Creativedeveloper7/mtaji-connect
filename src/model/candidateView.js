@@ -1,148 +1,103 @@
 import { FIELD_ICONS } from '../data/fieldIcons.js';
+import { share } from './races.js';
 
-export function pendingCandidateView(c, j, side) {
-  const ICON = FIELD_ICONS,
-    pillBg = side === 0 ? 'var(--green)' : 'var(--char)';
-  const tag = (field) => ({
-    text: 'Verified record to be added',
-    meta: field + ' \u00b7 pending',
-    d: ICON[field],
-    g: '',
-    hasG: false,
-  });
-  return {
-    real: true,
-    hasPhoto: true,
-    noPhoto: false,
-    name: c.name,
-    first: c.short,
-    party: c.party,
-    poll: null,
-    rank: j + 1,
-    pollTag: 'Poll pending',
-    color: side === 0 ? 'var(--bar)' : 'var(--charbar)',
-    fg: '#ffffff',
-    pillBg: pillBg,
-    block: pillBg,
-    f: [],
-    rating: '\u2014',
-    ratingSub: 'Awaiting records',
-    mValue: '\u2014',
-    gs: '',
-    hasGs: false,
-    t1: tag('Roads'),
-    t2: tag('Health'),
-    t3: tag('Energy'),
-    pledges: [],
-    noPledges: true,
-    ms: 0,
-    msNext: null,
-    up: [],
-    cm: [],
-    val: 0,
-    sc: [],
-    pr: [],
-    mIndex: '\u2014',
-    actLabel: 'Actions for ' + c.name,
-  };
-}
+const known = (xs) => xs.filter((x) => x !== null);
+const avg = (xs) => (xs.length ? xs.reduce((t, x) => t + x, 0) / xs.length : null);
 
-export function candidateView(app, race, j, F, sd) {
-  const c = race.cands[j],
-    votes = app.state.votes || {};
-  const side = sd === undefined ? j : sd;
-  if (c.real) return pendingCandidateView(c, j, side);
+/** One candidate as the screens show them. Anything without a record says so instead of showing a number. */
+export function candidateView(race, j, side, { mine, votePledge }) {
+  const c = race.cands[j];
   const color = side === 0 ? 'var(--bar)' : 'var(--charbar)',
-    fg = '#ffffff',
     pillBg = side === 0 ? 'var(--green)' : 'var(--char)';
   const cardBg =
     'linear-gradient(' +
     (side === 0 ? 'var(--greentint), var(--greentint)' : 'var(--chartint), var(--chartint)') +
     '), var(--surface)';
-  const pledges = c.pl.map((p, i) => {
-    const id = race.id + '-' + j + '-' + i,
-      v = votes[id];
-    const yes = p.yes + (v === 'yes' ? 1 : 0),
-      no = p.no + (v === 'no' ? 1 : 0),
-      pct = Math.round((yes * 100) / (yes + no));
-    const vote = (kind) => () => {
-      if (!app.state.user) {
-        app.setState({ acct: 'details', gate: true, aErr: '' });
-        return;
-      }
-      app.setState({ votes: Object.assign({}, votes, { [id]: v === kind ? null : kind }) });
-    };
+  const poll = c.empty ? null : share(race, c);
+
+  const pledges = c.pledges.map((p) => {
+    const v = mine?.pledges[p.id],
+      total = p.yes + p.no,
+      pct = total ? Math.round((p.yes * 100) / total) : null;
     return {
       text: p.text,
       cat: p.cat,
-      yes: yes.toLocaleString('en'),
-      no: no.toLocaleString('en'),
+      yes: p.yes.toLocaleString('en'),
+      no: p.no.toLocaleString('en'),
       pct: pct,
-      w: pct + '%',
+      pctText: pct === null ? '\u2014' : pct + '%',
+      w: (pct ?? 0) + '%',
       color: color,
       cardBg: cardBg,
-      mine: v === 'yes' ? 'Back' : v === 'no' ? 'Oppose' : 'Not yet',
-      backBg: v === 'yes' ? 'var(--green-press)' : 'rgba(0,0,0,0)',
-      backFg: v === 'yes' ? '#ffffff' : 'var(--text)',
-      oppBg: v === 'no' ? 'var(--red)' : 'rgba(0,0,0,0)',
-      oppFg: v === 'no' ? '#ffffff' : 'var(--text)',
-      yesOn: v === 'yes',
-      noOn: v === 'no',
-      voteYes: vote('yes'),
-      voteNo: vote('no'),
-      yesOp: v === 'no' ? 0.4 : 1,
-      noOp: v === 'yes' ? 0.4 : 1,
-      yesRing: v === 'yes' ? 'var(--text)' : 'rgba(0,0,0,0)',
-      noRing: v === 'no' ? 'var(--text)' : 'rgba(0,0,0,0)',
+      mine: v === true ? 'Back' : v === false ? 'Oppose' : 'Not yet',
+      backBg: v === true ? 'var(--green-press)' : 'rgba(0,0,0,0)',
+      backFg: v === true ? '#ffffff' : 'var(--text)',
+      oppBg: v === false ? 'var(--red)' : 'rgba(0,0,0,0)',
+      oppFg: v === false ? '#ffffff' : 'var(--text)',
+      yesOn: v === true,
+      noOn: v === false,
+      voteYes: votePledge(p.id, v, true),
+      voteNo: votePledge(p.id, v, false),
+      yesOp: v === false ? 0.4 : 1,
+      noOp: v === true ? 0.4 : 1,
+      yesRing: v === true ? 'var(--text)' : 'rgba(0,0,0,0)',
+      noRing: v === false ? 'var(--text)' : 'rgba(0,0,0,0)',
     };
   });
-  const ICON = FIELD_ICONS;
-  const tag = (i) => ({
-    text: c.ach[i].text,
-    meta: c.ach[i].meta,
-    d: ICON[c.ach[i].meta.split(' ')[0]] || ICON.Roads,
-    g: '+' + c.g[i] + '%',
-    hasG: true,
-  });
-  const avg = (xs) => xs.reduce((t, x) => t + x, 0) / xs.length;
-  const mValue = Math.round(avg(pledges.map((p) => p.pct)));
-  const rating = Math.round(0.6 * avg(c.f) + 0.4 * mValue),
-    C = 2 * Math.PI * 27;
+
+  const proven = c.records.filter((r) => r.status === 'completed' && r.is_verified);
+  const tag = (i, field) =>
+    proven[i]
+      ? {
+          text: proven[i].title,
+          meta: proven[i].category + (proven[i].year ? ' \u00b7 ' + proven[i].year : ''),
+          d: FIELD_ICONS[proven[i].category] || FIELD_ICONS.Roads,
+        }
+      : { text: 'Verified record to be added', meta: field + ' \u00b7 pending', d: FIELD_ICONS[field] };
+
+  const mValue = avg(known(pledges.map((p) => p.pct)));
+  const rated = known(c.fields);
+  // Field scores count for 60% and pledge support for 40%, once people have voted on the pledges.
+  const rating =
+    rated.length < c.fields.length
+      ? null
+      : Math.round(mValue === null ? avg(rated) : 0.6 * avg(rated) + 0.4 * mValue);
+  const reached = c.milestones.filter((m) => m.reached_on).length;
+
   return {
+    id: c.id,
+    empty: !!c.empty,
+    photo: c.photo,
     name: c.name,
-    first: c.name.split(' ')[0],
+    first: c.short,
     party: c.party,
-    poll: c.poll,
-    rank: j + 1,
-    pollTag: '#' + (j + 1) + ' \u00b7 Poll ' + c.poll + '%',
-    ratingSub: 'of 100',
-    hasGs: true,
-    hasPhoto: false,
-    noPhoto: true,
-    noPledges: false,
+    poll: poll,
+    pollTag: c.empty
+      ? 'Awaiting'
+      : poll === null
+        ? 'Poll pending'
+        : '#' + (j + 1) + ' \u00b7 Poll ' + poll + '%',
     color: color,
-    fg: fg,
     pillBg: pillBg,
     block: pillBg,
-    f: c.f,
-    rating: rating,
+    fg: '#ffffff',
+    f: c.fields,
+    rating: rating ?? '\u2014',
+    ratingSub: rating === null ? 'Awaiting records' : 'of 100',
     mValue: mValue,
-    dash: ((C * rating) / 100).toFixed(1) + ' ' + C.toFixed(1),
-    ratingLabel: c.name + ' rating ' + rating + ' out of 100',
-    fields: F.map((n, i) => ({ name: n, val: c.f[i], w: c.f[i] + '%', color: color })),
-    t1: tag(0),
-    t2: tag(1),
-    t3: tag(2),
-    gs: '+' + c.gs + '%',
+    prefs: c.prefs,
+    t1: tag(0, 'Roads'),
+    t2: tag(1, 'Health'),
+    t3: tag(2, 'Energy'),
     pledges: pledges,
-    ms: c.ms,
-    msNext: c.msNext,
-    up: c.up,
-    cm: c.cm,
-    val: c.val,
-    sc: c.sc,
-    pr: c.pr,
-    ev: c.ev,
+    ms: reached,
+    msKnown: c.milestones.length > 0,
+    msNext: c.milestones.find((m) => !m.reached_on)?.title,
+    up: c.updates,
+    cm: c.comments,
+    val: c.validations,
+    sc: c.indicators,
+    pr: c.records,
     actLabel: 'Actions for ' + c.name,
   };
 }

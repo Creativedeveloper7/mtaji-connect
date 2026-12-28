@@ -19,23 +19,53 @@ npm run build    # production files in dist/
 | ----------------- | ----------------------------------------------------------------------- |
 | `src/App.jsx`     | App state, timers, and which screen or sheet is showing                 |
 | `src/model/`      | `viewModel.js` turns state into what the screens render; saved settings |
-| `src/data/`       | Counties, constituencies and wards; sample races                        |
+| `src/data/`       | `api.js` reads and writes the database; list of Kenyan places           |
 | `src/screens/`    | Home, Candidates, Feed, Polls                                           |
 | `src/sheets/`     | Manifestos, Settings, Account, Location, Evidence and other pop-ups     |
-| `src/components/` | Bottom navigation and icons                                             |
+| `src/components/` | Bottom navigation, poll card and icons                                  |
+| `src/admin/`      | The staff dashboard, served at `/admin/`                                |
 
-## What is not real yet
+## Admin dashboard
 
-There is no server. Treat this as a working front end on sample data.
+Open `/admin/`. Admins manage candidates, photos, pledges, track records, scores, milestones, updates, polls and the
+team. Reviewers handle evidence, comments, flags and track records. The database enforces these roles, not the page.
 
-- **Candidates and figures** are generated in `src/data/sampleRaces.js`. The two presidential candidates are
-  real people, so they show no scores or polls until sourced records exist. Keep it that way.
-- **ID check** only checks that the fields are filled in. Any number passes. Log In accepts any phone and PIN.
-- **Votes, comments and evidence** live in memory and are gone after a reload.
-- **Predictions** are sample cards that link to Mtajiri.com.
+To make the first admin:
 
-Only viewing preferences (area, dark view, auto-switch, followed polls, saved posts) are kept, in the browser.
-Names, phone numbers, PINs and ID numbers are never saved or sent.
+1. In Supabase, open Authentication > Users and add a user with an email and password.
+2. Run this in the SQL Editor with that email:
+
+```sql
+insert into private.staff select id, 'admin' from auth.users where email = 'you@example.com';
+```
+
+To add others, create their user the same way, then add their email on the Team page.
+
+## Sign-in
+
+People create an account with their phone number and a PIN they choose. No codes are sent.
+In Supabase, open Authentication > Providers > Phone, turn it on and turn **Enable phone confirmations** off. If it
+asks for text-message provider details, any placeholder will do, because nothing is ever sent.
+
+This does not prove who someone is, so it does not unlock voting. Staff must use email and password; the database
+refuses to give a role to a phone account. There is no way to reset a forgotten PIN in the app: an admin does it in
+Supabase.
+
+## Before launch
+
+- **ID checks** have no provider yet. Voting, commenting, pledges, validating and evidence need a checked ID, so they
+  stay closed until one is connected. It must be connected on a server, never in the browser.
+- **Search engines** are told not to index the site (`index.html`). Remove that tag at launch.
+- **Predictions** link to Mtajiri.com. None are created here.
+
+## Database
+
+`supabase/migrations/` holds the full Supabase database: places, races, candidates, polls, votes, comments, evidence
+and who may do what. `npm test` runs it on an in-memory Postgres and checks the access rules.
+
+- National ID numbers are never stored. `private.identity_checks` keeps a keyed hash, which limits each ID to one account.
+- Votes are private. Only the totals are public.
+- Nothing about a candidate can be published without a source.
 
 ## Credits
 

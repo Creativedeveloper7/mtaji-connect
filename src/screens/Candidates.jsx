@@ -1,7 +1,5 @@
 import Icon from '../components/Icon.jsx';
 import banner2 from '../assets/banner-2.png';
-import sifunaPhoto from '../assets/candidate-sifuna.jpg';
-import rutoPhoto from '../assets/candidate-ruto.jpg';
 import banner3 from '../assets/banner-3.png';
 import bannerPower from '../assets/banner-power.jpg';
 
@@ -288,25 +286,6 @@ export default function Candidates({ v }) {
                 {v.a.t1.meta}
               </div>
               <span style={{ fontSize: '15px', fontWeight: '700', lineHeight: '1.25' }}>{v.a.t1.text}</span>
-              {v.a.t1.hasG && (
-                <span
-                  style={{
-                    alignSelf: 'flex-start',
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '4px',
-                    padding: '4px 10px',
-                    borderRadius: '999px',
-                    background: 'var(--surface2)',
-                    color: 'var(--pos-text)',
-                    fontSize: '11px',
-                    fontWeight: '700',
-                  }}
-                >
-                  <Icon d="M12 19V6M6 12l6-6 6 6" size={11} weight={3} style={{ flex: 'none' }} />
-                  {v.a.t1.g}
-                </span>
-              )}
             </div>
             <div
               style={{
@@ -334,25 +313,6 @@ export default function Candidates({ v }) {
                 {v.a.t2.meta}
               </div>
               <span style={{ fontSize: '15px', fontWeight: '700', lineHeight: '1.25' }}>{v.a.t2.text}</span>
-              {v.a.t2.hasG && (
-                <span
-                  style={{
-                    alignSelf: 'flex-start',
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '4px',
-                    padding: '4px 10px',
-                    borderRadius: '999px',
-                    background: 'var(--surface2)',
-                    color: 'var(--pos-text)',
-                    fontSize: '11px',
-                    fontWeight: '700',
-                  }}
-                >
-                  <Icon d="M12 19V6M6 12l6-6 6 6" size={11} weight={3} style={{ flex: 'none' }} />
-                  {v.a.t2.g}
-                </span>
-              )}
             </div>
           </div>
           <div
@@ -366,7 +326,7 @@ export default function Candidates({ v }) {
               boxShadow: 'var(--shadow)',
             }}
           >
-            {v.a.noPhoto && (
+            {!v.a.photo && (
               <svg
                 aria-hidden="true"
                 viewBox="0 0 120 150"
@@ -380,25 +340,9 @@ export default function Candidates({ v }) {
                 />
               </svg>
             )}
-            <div
-              data-picture-slot=""
-              style={{
-                position: 'absolute',
-                inset: '0',
-                boxSizing: 'border-box',
-                padding: '22px 62px 0 14px',
-                textAlign: 'right',
-                background: 'rgba(255,255,255,0.02)',
-                color: '#ffffff',
-                fontSize: '11px',
-                fontWeight: '500',
-              }}
-            >
-              Add photo
-            </div>
-            {v.a.hasPhoto && (
+            {v.a.photo && (
               <img
-                src={rutoPhoto}
+                src={v.a.photo}
                 alt=""
                 style={{
                   position: 'absolute',
@@ -427,6 +371,7 @@ export default function Candidates({ v }) {
               className="tap"
               aria-label={v.a.actLabel}
               onClick={v.actA}
+              disabled={!v.actA}
               style={{
                 position: 'absolute',
                 right: '12px',
@@ -461,22 +406,6 @@ export default function Candidates({ v }) {
                 {v.a.rating}
               </span>
               <span style={{ fontSize: '13px', color: '#d6d6d6' }}>{v.a.ratingSub}</span>
-              {v.a.hasGs && (
-                <span
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '4px',
-                    paddingTop: '4px',
-                    fontSize: '13px',
-                    fontWeight: '700',
-                    color: '#4fd58a',
-                  }}
-                >
-                  <Icon d="M12 19V6M6 12l6-6 6 6" size={12} weight={3} style={{ flex: 'none' }} />
-                  {v.a.gs}
-                </span>
-              )}
             </div>
             <div
               style={{
@@ -548,25 +477,6 @@ export default function Candidates({ v }) {
                 {v.b.t1.meta}
               </div>
               <span style={{ fontSize: '15px', fontWeight: '700', lineHeight: '1.25' }}>{v.b.t1.text}</span>
-              {v.b.t1.hasG && (
-                <span
-                  style={{
-                    alignSelf: 'flex-start',
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '4px',
-                    padding: '4px 10px',
-                    borderRadius: '999px',
-                    background: 'var(--surface2)',
-                    color: 'var(--pos-text)',
-                    fontSize: '11px',
-                    fontWeight: '700',
-                  }}
-                >
-                  <Icon d="M12 19V6M6 12l6-6 6 6" size={11} weight={3} style={{ flex: 'none' }} />
-                  {v.b.t1.g}
-                </span>
-              )}
             </div>
             <div
               style={{
@@ -594,25 +504,6 @@ export default function Candidates({ v }) {
                 {v.b.t2.meta}
               </div>
               <span style={{ fontSize: '15px', fontWeight: '700', lineHeight: '1.25' }}>{v.b.t2.text}</span>
-              {v.b.t2.hasG && (
-                <span
-                  style={{
-                    alignSelf: 'flex-start',
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '4px',
-                    padding: '4px 10px',
-                    borderRadius: '999px',
-                    background: 'var(--surface2)',
-                    color: 'var(--pos-text)',
-                    fontSize: '11px',
-                    fontWeight: '700',
-                  }}
-                >
-                  <Icon d="M12 19V6M6 12l6-6 6 6" size={11} weight={3} style={{ flex: 'none' }} />
-                  {v.b.t2.g}
-                </span>
-              )}
             </div>
           </div>
           <div
@@ -626,7 +517,7 @@ export default function Candidates({ v }) {
               boxShadow: 'var(--shadow)',
             }}
           >
-            {v.b.noPhoto && (
+            {!v.b.photo && (
               <svg
                 aria-hidden="true"
                 viewBox="0 0 120 150"
@@ -640,25 +531,9 @@ export default function Candidates({ v }) {
                 />
               </svg>
             )}
-            <div
-              data-picture-slot=""
-              style={{
-                position: 'absolute',
-                inset: '0',
-                boxSizing: 'border-box',
-                padding: '22px 62px 0 14px',
-                textAlign: 'right',
-                background: 'rgba(255,255,255,0.02)',
-                color: '#ffffff',
-                fontSize: '11px',
-                fontWeight: '500',
-              }}
-            >
-              Add photo
-            </div>
-            {v.b.hasPhoto && (
+            {v.b.photo && (
               <img
-                src={sifunaPhoto}
+                src={v.b.photo}
                 alt=""
                 style={{
                   position: 'absolute',
@@ -687,6 +562,7 @@ export default function Candidates({ v }) {
               className="tap"
               aria-label={v.b.actLabel}
               onClick={v.actB}
+              disabled={!v.actB}
               style={{
                 position: 'absolute',
                 right: '12px',
@@ -721,22 +597,6 @@ export default function Candidates({ v }) {
                 {v.b.rating}
               </span>
               <span style={{ fontSize: '13px', color: '#d6d6d6' }}>{v.b.ratingSub}</span>
-              {v.b.hasGs && (
-                <span
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '4px',
-                    paddingTop: '4px',
-                    fontSize: '13px',
-                    fontWeight: '700',
-                    color: '#4fd58a',
-                  }}
-                >
-                  <Icon d="M12 19V6M6 12l6-6 6 6" size={12} weight={3} style={{ flex: 'none' }} />
-                  {v.b.gs}
-                </span>
-              )}
             </div>
             <div
               style={{
@@ -1486,44 +1346,54 @@ export default function Candidates({ v }) {
                       }}
                     >
                       <span style={{ fontWeight: '600', color: tp.verFg }}>{tp.ver}</span>
-                      <span>{tp.src}</span>
+                      {tp.href ? (
+                        <a href={tp.href} target="_blank" rel="noopener" style={{ color: 'inherit' }}>
+                          {tp.src}
+                        </a>
+                      ) : (
+                        <span>{tp.src}</span>
+                      )}
                     </span>
-                    <button
-                      className="tap"
-                      aria-pressed={tp.flagged}
-                      onClick={tp.flag}
-                      style={{
-                        flex: 'none',
-                        height: '40px',
-                        padding: '0 14px',
-                        borderRadius: '20px',
-                        background: 'var(--surface2)',
-                        color: 'var(--text)',
-                        fontSize: '12px',
-                        fontWeight: '600',
-                      }}
-                    >
-                      {tp.flagLabel}
-                    </button>
+                    {tp.flag && (
+                      <button
+                        className="tap"
+                        aria-pressed={tp.flagged}
+                        onClick={tp.flag}
+                        style={{
+                          flex: 'none',
+                          height: '40px',
+                          padding: '0 14px',
+                          borderRadius: '20px',
+                          background: 'var(--surface2)',
+                          color: 'var(--text)',
+                          fontSize: '12px',
+                          fontWeight: '600',
+                        }}
+                      >
+                        {tp.flagLabel}
+                      </button>
+                    )}
                   </div>
                 </div>
               ))}
-              <button
-                className="tap"
-                aria-pressed={v.tr.sent}
-                onClick={v.tr.submit}
-                style={{
-                  height: '46px',
-                  borderRadius: '23px',
-                  background: 'var(--pill-bg)',
-                  color: 'var(--pill-fg)',
-                  fontSize: '14px',
-                  fontWeight: '600',
-                  textAlign: 'center',
-                }}
-              >
-                {v.tr.submitLabel}
-              </button>
+              {v.tr.canSubmit && (
+                <button
+                  className="tap"
+                  aria-pressed={v.tr.sent}
+                  onClick={v.tr.submit}
+                  style={{
+                    height: '46px',
+                    borderRadius: '23px',
+                    background: 'var(--pill-bg)',
+                    color: 'var(--pill-fg)',
+                    fontSize: '14px',
+                    fontWeight: '600',
+                    textAlign: 'center',
+                  }}
+                >
+                  {v.tr.submitLabel}
+                </button>
+              )}
               {v.tr.sent && (
                 <p style={{ fontSize: '12px', lineHeight: '1.4', color: 'var(--muted)' }}>
                   Your evidence is with reviewers. Only you can see it here until it has been checked.
@@ -1605,6 +1475,7 @@ export default function Candidates({ v }) {
               className="tap"
               aria-label="Actions for recent updates"
               onClick={v.actUps}
+              disabled={!v.actUps}
               style={{
                 position: 'absolute',
                 right: '10px',
@@ -1699,6 +1570,7 @@ export default function Candidates({ v }) {
               className="tap"
               aria-label="Actions for citizen comments"
               onClick={v.actCms}
+              disabled={!v.actCms}
               style={{
                 position: 'absolute',
                 right: '10px',
@@ -1777,6 +1649,7 @@ export default function Candidates({ v }) {
           className="lift"
           aria-pressed={v.sg.valid}
           onClick={v.validate}
+          disabled={!v.validate}
           style={{
             height: '64px',
             boxSizing: 'border-box',

@@ -265,7 +265,7 @@ export default function ManifestosSheet({ v }) {
                           color: pl.color,
                         }}
                       >
-                        {pl.pct}%
+                        {pl.pctText}
                       </span>
                       <span style={{ fontSize: '11px', color: 'var(--muted)' }}>support</span>
                     </div>
@@ -360,7 +360,7 @@ export default function ManifestosSheet({ v }) {
             ))}
           </div>
           <p style={{ flex: 'none', fontSize: '11px', lineHeight: '1.4', color: 'var(--muted)' }}>
-            Prototype with placeholder candidates, polls and tallies.
+            Shows citizen support, not proof of delivery.
           </p>
         </div>
       </div>

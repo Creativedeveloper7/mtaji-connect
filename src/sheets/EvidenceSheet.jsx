@@ -329,11 +329,10 @@ export default function EvidenceSheet({ v }) {
             textAlign: 'center',
           }}
         >
-          Send For Review
+          {v.evf.busy ? 'Sending\u2026' : 'Send For Review'}
         </button>
         <p style={{ fontSize: '11px', lineHeight: '1.4', color: 'var(--muted)', textAlign: 'center' }}>
-          Reviewers check every submission before it shows publicly. Prototype: your file stays on your phone
-          and nothing is sent.
+          Only you and our reviewers can see this. Nothing shows publicly until it has been checked.
         </p>
       </div>
     </>
