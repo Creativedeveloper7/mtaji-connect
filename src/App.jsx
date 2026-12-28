@@ -98,21 +98,26 @@ export default class App extends Component {
   render() {
     const v = (this.view = buildView(this));
     return (
-      <div className={v.themeClass}>
-        {v.isHome && <Home v={v} />}
-        {v.isCompare && <Candidates v={v} />}
-        {v.isFeed && <Feed v={v} />}
-        {v.isPolls && <Polls v={v} />}
-        {v.showNav && <BottomNav v={v} />}
-        {v.setOpen && <SettingsSheet v={v} />}
-        {v.predOpen && <PredictionsSheet v={v} />}
-        {v.actOpen && <ActionsSheet v={v} />}
-        {v.sheetOpen && <ManifestosSheet v={v} />}
-        {v.cmpOpen && <CompareSheet v={v} />}
-        {v.locOpen && <LocationSheet v={v} />}
-        {v.evOpen && <EvidenceSheet v={v} />}
-        {v.acctOpen && <AccountSheet v={v} />}
-      </div>
+      <>
+        <p className="demo" role="note">
+          Demo with sample figures. Not real polls or votes.
+        </p>
+        <div className={v.themeClass}>
+          {v.isHome && <Home v={v} />}
+          {v.isCompare && <Candidates v={v} />}
+          {v.isFeed && <Feed v={v} />}
+          {v.isPolls && <Polls v={v} />}
+          {v.showNav && <BottomNav v={v} />}
+          {v.setOpen && <SettingsSheet v={v} />}
+          {v.predOpen && <PredictionsSheet v={v} />}
+          {v.actOpen && <ActionsSheet v={v} />}
+          {v.sheetOpen && <ManifestosSheet v={v} />}
+          {v.cmpOpen && <CompareSheet v={v} />}
+          {v.locOpen && <LocationSheet v={v} />}
+          {v.evOpen && <EvidenceSheet v={v} />}
+          {v.acctOpen && <AccountSheet v={v} />}
+        </div>
+      </>
     );
   }
 }

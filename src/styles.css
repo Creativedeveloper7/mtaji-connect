@@ -6,13 +6,15 @@ body {
   height: 100vh;
   height: 100dvh;
   display: flex;
-  justify-content: center;
+  flex-direction: column;
+  align-items: center;
 }
 .app {
   position: relative;
   width: 100%;
   max-width: 480px;
-  height: 100%;
+  flex: 1;
+  min-height: 0;
   overflow: hidden;
   font-family: 'DM Sans Variable', system-ui, sans-serif;
   background: var(--bg);
@@ -233,4 +235,20 @@ input::placeholder {
   .pair {
     zoom: 0.8;
   }
+}
+
+/* Always visible until the app runs on real, sourced data. */
+.demo {
+  flex: none;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 480px;
+  padding: 6px 12px;
+  background: #f5c400;
+  color: #161614;
+  font:
+    600 13px/1.3 'DM Sans Variable',
+    system-ui,
+    sans-serif;
+  text-align: center;
 }

@@ -26,6 +26,9 @@ npm run build    # production files in dist/
 
 ## What is not real yet
 
+A yellow demo strip shows on every screen and search engines are told not to index the site. Remove both
+(`src/App.jsx`, `index.html`) only when the app runs on real, sourced data.
+
 There is no server. Treat this as a working front end on sample data.
 
 - **Candidates and figures** are generated in `src/data/sampleRaces.js`. The two presidential candidates are

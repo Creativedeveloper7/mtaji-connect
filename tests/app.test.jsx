@@ -24,6 +24,16 @@ describe('places', () => {
   });
 });
 
+describe('demo label', () => {
+  it('stays visible on every screen', () => {
+    openCandidates('Governor');
+    for (const tab of ['Feed', 'Polls', 'Home']) {
+      click(tab);
+      expect(screen.getByRole('note').textContent).toContain('sample figures');
+    }
+  });
+});
+
 describe('main path', () => {
   it('goes from Home to Candidates to Manifestos', () => {
     openCandidates('Governor');
