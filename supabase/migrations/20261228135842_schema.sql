@@ -26,7 +26,7 @@ create table public.wards (
 
 -- Races and candidates ---------------------------------------------------------------------------
 
-create type public.seat as enum ('president', 'governor', 'senator', 'mp', 'mca');
+create type public.seat as enum ('president', 'governor', 'senator', 'woman_rep', 'mp', 'mca');
 
 create table public.races (
   id bigint generated always as identity primary key,

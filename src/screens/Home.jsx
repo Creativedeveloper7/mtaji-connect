@@ -205,16 +205,20 @@ export default function Home({ v }) {
               />
             </span>
           </div>
-          <div role="group" aria-label="Seat" style={{ display: 'flex', gap: '6px' }}>
+          <div role="group" aria-label="Seat" className="seats noscroll">
             {v.seats.map((st, i) => (
               <button
                 key={i}
                 className="tap"
                 aria-pressed={st.on}
-                onClick={st.pick}
+                onClick={(e) => {
+                  st.pick();
+                  e.currentTarget.scrollIntoView?.({ inline: 'nearest', block: 'nearest' });
+                }}
                 style={{
-                  flex: '1',
+                  flex: '1 0 auto',
                   height: '44px',
+                  padding: '0 9px',
                   borderRadius: '22px',
                   textAlign: 'center',
                   fontSize: '12px',

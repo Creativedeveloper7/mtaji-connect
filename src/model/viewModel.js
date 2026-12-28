@@ -191,6 +191,7 @@ export function buildView(app) {
     mca: ['County assembly participation', 'Ward'],
     gov: ['County service delivery', 'County'],
     sen: ['Oversight and legislation', 'County'],
+    wr: ['Oversight and legislation', 'County'],
   }[cur.seat] || ['Official participation', 'Area'];
   const SCD = [
     [

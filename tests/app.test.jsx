@@ -52,6 +52,13 @@ describe('main path', () => {
     expect(text).not.toMatch(/\d+%/);
   });
 
+  it('opens the Woman Rep race for the county', () => {
+    openCandidates('Woman Rep');
+    expect(screen.getByText(/^Woman Rep · Nairobi$/)).toBeTruthy();
+    click('Polls');
+    expect(screen.getByRole('heading', { name: 'Woman Rep Poll' })).toBeTruthy();
+  });
+
   it('finds a ward by search', () => {
     render(<App />);
     type('Search by name, region or seat', 'kitengela');

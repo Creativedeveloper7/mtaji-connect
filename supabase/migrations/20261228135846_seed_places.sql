@@ -20,6 +20,7 @@ order by 1, 2;
 
 insert into public.races (election_year, seat) values (2027, 'president');
 insert into public.races (election_year, seat, county_id)
-select 2027, s.seat, c.id from public.counties c cross join (values ('governor'::public.seat), ('senator')) s (seat);
+select 2027, s.seat, c.id from public.counties c
+cross join (values ('governor'::public.seat), ('senator'), ('woman_rep')) s (seat);
 insert into public.races (election_year, seat, constituency_id) select 2027, 'mp', id from public.constituencies;
 insert into public.races (election_year, seat, ward_id) select 2027, 'mca', id from public.wards;

@@ -48,6 +48,20 @@ export function buildSampleRaces() {
     'Kisii',
     'Nyamira',
   ];
+  const women = [
+    'Amani',
+    'Zawadi',
+    'Subira',
+    'Rehema',
+    'Neema',
+    'Makena',
+    'Imani',
+    'Faraja',
+    'Wanjiku',
+    'Akinyi',
+    'Halima',
+    'Nafula',
+  ];
   const seats = [
     { id: 'mp', label: 'MP' },
     { id: 'mca', label: 'MCA' },
@@ -199,7 +213,10 @@ export function buildSampleRaces() {
       const vf = k < 20 ? 0 : ri * 3,
         vl = k < 20 ? 0 : ri + Math.floor(ri / 12);
       const c = {
-        name: first[(k * 5 + j * 3 + vf + (j > 3 ? 1 : 0)) % 12] + ' ' + last[(k * 7 + j * 5 + 1 + vl) % 12],
+        name:
+          (seat.id === 'wr' ? women : first)[(k * 5 + j * 3 + vf + (j > 3 ? 1 : 0)) % 12] +
+          ' ' +
+          last[(k * 7 + j * 5 + 1 + vl) % 12],
         party: parties[(k + j) % 4],
         poll: polls[j],
       };
@@ -273,6 +290,10 @@ export function buildSampleRaces() {
   regions.forEach((region, ri) =>
     seats.forEach((seat, si) => races.push(make(ri * 4 + si, ri, region, seat))),
   );
+  // Numbered after the other seats so their sample candidates stay the same.
+  const womanRep = { id: 'wr', label: 'Woman Rep' };
+  regions.forEach((region, ri) => races.push(make(regions.length * 4 + ri, ri, region, womanRep)));
+  seats.push(womanRep);
   races.unshift({
     id: 'pres',
     region: 'Kenya',

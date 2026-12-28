@@ -97,7 +97,20 @@ describe('places and races', () => {
   it('seeds every place and one race per seat', async () => {
     const n = (t) => one(`select count(*)::int from ${t}`);
     expect(await Promise.all(['counties', 'constituencies', 'wards', 'races'].map(n))).toEqual([
-      47, 290, 1450, 1835,
+      47, 290, 1450, 1882,
+    ]);
+  });
+});
+
+describe('county seats', () => {
+  it('gives every county a governor, senator and woman representative race', async () => {
+    const { rows } = await db.query(
+      `select seat::text, count(*)::int as n from races where county_id is not null group by 1 order by 1`,
+    );
+    expect(rows).toEqual([
+      { seat: 'governor', n: 47 },
+      { seat: 'senator', n: 47 },
+      { seat: 'woman_rep', n: 47 },
     ]);
   });
 });
