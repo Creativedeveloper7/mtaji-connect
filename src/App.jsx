@@ -12,6 +12,7 @@ import SettingsSheet from './sheets/SettingsSheet.jsx';
 import PredictionsSheet from './sheets/PredictionsSheet.jsx';
 import ActionsSheet from './sheets/ActionsSheet.jsx';
 import ManifestosSheet from './sheets/ManifestosSheet.jsx';
+import ProjectsSheet from './sheets/ProjectsSheet.jsx';
 import CompareSheet from './sheets/CompareSheet.jsx';
 import LocationSheet from './sheets/LocationSheet.jsx';
 import EvidenceSheet from './sheets/EvidenceSheet.jsx';
@@ -52,6 +53,7 @@ export default class App extends Component {
   componentDidUpdate(_, before) {
     savePrefs(this.state);
     const { loc, focus } = this.state;
+    this.showWanted();
     const missing = focus && !this.state.live.races.some((r) => r.id === focus);
     if (loc !== before.loc || (focus !== before.focus && missing)) this.refresh();
   }
@@ -81,6 +83,19 @@ export default class App extends Component {
         this.setState((s) => ({ live: { ...s.live, status: s.live.races.length ? 'ready' : 'failed' } }));
     }
   };
+
+  /** Bring a leader chosen elsewhere into view, once their race has loaded. */
+  showWanted() {
+    const { want, live } = this.state;
+    const race = want && live.races.find((r) => r.id === want.race);
+    if (!race) return;
+    const at = Math.max(
+      0,
+      race.cands.findIndex((c) => c.id === want.id),
+    );
+    this.setState((s) => ({ want: null, pick: { ...s.pick, [race.id]: at > 1 ? [0, at] : null } }));
+    this.setSight(Math.min(at, 1), true);
+  }
 
   setUser(user) {
     if (user?.id === this._user?.id) return;
@@ -143,6 +158,7 @@ export default class App extends Component {
     if (v.acctOpen) v.ac.close();
     else if (v.evOpen) v.evf.close();
     else if (v.locOpen) v.closeLoc();
+    else if (v.projectsOpen) v.projects.close();
     else if (v.cmpOpen) v.cmp.close();
     else if (v.sheetOpen) v.closeSheet();
     else if (v.actOpen) v.closeAct();
@@ -195,6 +211,7 @@ export default class App extends Component {
           {v.predOpen && <PredictionsSheet v={v} />}
           {v.actOpen && <ActionsSheet v={v} />}
           {v.sheetOpen && <ManifestosSheet v={v} />}
+          {v.projectsOpen && <ProjectsSheet v={v} />}
           {v.cmpOpen && <CompareSheet v={v} />}
           {v.locOpen && <LocationSheet v={v} />}
           {v.evOpen && <EvidenceSheet v={v} />}

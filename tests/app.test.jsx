@@ -7,7 +7,9 @@ import { shapeRace } from '../src/model/races.js';
 
 vi.mock('../src/data/api.js', async (real) => {
   const actual = await real();
-  const fakes = Object.keys(actual).filter((k) => !['photoUrl', 'toPhone', 'weakPin', 'explain'].includes(k));
+  const fakes = Object.keys(actual).filter(
+    (k) => !['photoUrl', 'toPhone', 'weakPin', 'explain', 'PAGE_OF_PROJECTS'].includes(k),
+  );
   return { ...actual, ...Object.fromEntries(fakes.map((k) => [k, vi.fn(async () => null)])) };
 });
 
@@ -78,6 +80,7 @@ beforeEach(() => {
   api.loadRaces.mockImplementation(async () => ({ races: RACES(), trending: [2] }));
   api.onUser.mockImplementation(() => () => {});
   api.searchCandidates.mockResolvedValue([]);
+  api.searchProjects.mockResolvedValue([]);
   api.signIn.mockResolvedValue({ id: 'u1' });
   api.createAccount.mockResolvedValue({ id: 'u1' });
   api.loadMine.mockResolvedValue(MINE);
@@ -148,6 +151,57 @@ describe('main path', () => {
     click('Try Again');
     await screen.findAllByText('Asha One');
     expect(screen.queryByRole('alert')).toBeNull();
+  });
+});
+
+describe('project search', () => {
+  const project = () => ({
+    id: 1,
+    title: 'Ring road tarmacked',
+    category: 'Roads',
+    status: 'completed',
+    year: 2025,
+    verified: true,
+    source: 'https://example.com/road',
+    leader: { id: 4, name: 'Dan Four', race: RACES()[1] },
+  });
+
+  it('starts with the leader on show, then filters by type, words and all leaders', async () => {
+    api.searchProjects.mockResolvedValue([project()]);
+    await open('Governor');
+    click('Search Projects By Leader Or Type');
+    await screen.findByText('Ring road tarmacked');
+    expect(api.searchProjects).toHaveBeenLastCalledWith({ text: '', type: null, candidateId: 3 });
+    click('Health');
+    click('All Leaders');
+    type('Search projects', 'dan');
+    await vi.waitFor(() =>
+      expect(api.searchProjects).toHaveBeenLastCalledWith({ text: 'dan', type: 'Health', candidateId: null }),
+    );
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('opens the leader behind a project', async () => {
+    api.searchProjects.mockResolvedValue([project()]);
+    await open();
+    click('Search Projects By Leader Or Type');
+    fireEvent.click(await screen.findByRole('button', { name: /^Dan Four/ }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.getByText(/^Governor · Nairobi$/)).toBeTruthy();
+    expect(screen.getByRole('heading', { level: 3, name: 'Dan Four' })).toBeTruthy();
+  });
+
+  it('says when nothing matches and offers a retry when the search fails', async () => {
+    await open('Woman Rep');
+    click('Search Projects By Leader Or Type');
+    await screen.findByText(/No projects added yet/);
+    api.searchProjects.mockRejectedValue(new TypeError('Failed to fetch'));
+    click('Roads');
+    await screen.findByText(/Could not search/);
+    api.searchProjects.mockResolvedValue([]);
+    click('Try Again');
+    await screen.findByText(/No projects match/);
   });
 });
 

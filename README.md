@@ -41,6 +41,11 @@ insert into private.staff select id, 'admin' from auth.users where email = 'you@
 
 To add others, create their user the same way, then add their email on the Team page.
 
+## Projects
+
+A leader's published track records are their projects. People search them by name, type and leader from the leader's
+page. Types are listed in `PROJECT_TYPES` in `src/model/races.js`.
+
 ## Sign-in
 
 People create an account with their phone number and a PIN they choose. No codes are sent.

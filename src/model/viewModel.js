@@ -70,7 +70,7 @@ export function buildView(app) {
   app._view = {
     feed: isFeed && !s.act && !s.set && !s.acct,
     active: showMani,
-    sheetOpen: !!sheet || !!s.act || !!s.pred || !!s.acct || !!s.evOpen || !!s.cmpOpen,
+    sheetOpen: !!sheet || !!s.act || !!s.pred || !!s.acct || !!s.evOpen || !!s.cmpOpen || !!s.projects,
     sight: sight,
     setOpen: !!s.set,
     auto: s.auto !== false,
@@ -1056,6 +1056,18 @@ export function buildView(app) {
     locs: locs,
     pv: pv,
     mf: mf,
+    openProjects: () => app.setState({ projects: true }),
+    projectsOpen: showMani && !!s.projects,
+    projects: {
+      leaders: [A, B].filter((c) => !c.empty).map((c) => ({ id: c.id, label: c.first })),
+      start: S.empty ? 'all' : S.id,
+      status: ST,
+      close: () => app.setState({ projects: false }),
+      openLeader: (leader) => {
+        goRace(leader.race, { projects: false, want: { race: leader.race.id, id: leader.id } });
+        later(null);
+      },
+    },
     predOpen: showNav && !!s.pred,
     openPred: () => app.setState({ pred: true }),
     closePred: () => app.setState({ pred: false }),

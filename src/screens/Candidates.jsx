@@ -1,4 +1,4 @@
-import Icon from '../components/Icon.jsx';
+import Icon, { SEARCH_ICON } from '../components/Icon.jsx';
 import banner2 from '../assets/banner-2.png';
 import banner3 from '../assets/banner-3.png';
 import bannerPower from '../assets/banner-power.jpg';
@@ -671,6 +671,27 @@ export default function Candidates({ v }) {
             </button>
           </div>
         )}
+        <button
+          className="lift"
+          aria-haspopup="dialog"
+          onClick={v.openProjects}
+          style={{
+            height: '52px',
+            padding: '0 16px',
+            borderRadius: '26px',
+            background: 'var(--surface)',
+            color: 'var(--text)',
+            boxShadow: 'var(--shadow)',
+            display: 'flex',
+            alignItems: 'center',
+            gap: '10px',
+            fontSize: '15px',
+            fontWeight: '500',
+          }}
+        >
+          <Icon d={SEARCH_ICON} size={18} weight={2.2} style={{ flex: 'none' }} />
+          Search Projects By Leader Or Type
+        </button>
         <div
           data-poll="1"
           style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '10px' }}

@@ -271,3 +271,17 @@ input::placeholder {
   scroll-padding: 0 16px;
   overflow-x: auto;
 }
+
+/* The ring goes around the whole search box, not just the text inside it. */
+.search:focus-within {
+  outline: 2px solid var(--green);
+  outline-offset: 2px;
+}
+.search input {
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+.search input:focus-visible {
+  outline: none;
+}

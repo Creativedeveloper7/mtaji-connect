@@ -95,6 +95,69 @@ export async function searchCandidates(text) {
   ).map((c) => ({ id: c.race_id, name: c.full_name, race: shapeRace(c.races, photoUrl) }));
 }
 
+export const PAGE_OF_PROJECTS = 50;
+
+/**
+ * Published projects (track records), newest first. Every word must appear in the project's name or type, or in the
+ * leader's name when searching all leaders, so "ruto roads" works.
+ */
+export async function searchProjects({ text = '', type = null, candidateId = null }) {
+  // Letters, numbers and hyphens only: the rest has a special meaning inside a database filter.
+  const words = text
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}-]+/gu, ' ')
+    .split(' ')
+    .filter(Boolean)
+    .slice(0, 5);
+  let leaders = [];
+  if (words.length && !candidateId)
+    leaders = ok(
+      await supabase
+        .from('candidates')
+        .select('id, full_name')
+        .eq('is_published', true)
+        .or(words.map((w) => `full_name.ilike.%${w}%`).join(','))
+        .limit(200),
+    );
+  let query = supabase
+    .from('track_records')
+    .select(
+      `id, title, category, status, year, is_verified, source_url,
+        candidates!inner(id, full_name, is_published, races!candidates_race_id_fkey(id, seat, counties(name),
+          constituencies(name, counties(name)), wards(name, constituencies(name, counties(name)))))`,
+    )
+    .eq('is_published', true)
+    .eq('candidates.is_published', true);
+  if (candidateId) query = query.eq('candidate_id', candidateId);
+  if (type) query = query.eq('category', type);
+  for (const w of words) {
+    const ids = leaders.filter((c) => c.full_name.toLowerCase().includes(w)).map((c) => c.id);
+    const either = [`title.ilike.%${w}%`, `category.ilike.%${w}%`];
+    if (ids.length) either.push(`candidate_id.in.(${ids.join(',')})`);
+    query = query.or(either.join(','));
+  }
+  const rows = ok(
+    await query
+      .order('year', { ascending: false, nullsFirst: false })
+      .order('id', { ascending: false })
+      .limit(PAGE_OF_PROJECTS),
+  );
+  return rows.map((r) => ({
+    id: r.id,
+    title: r.title,
+    category: r.category,
+    status: r.status,
+    year: r.year,
+    verified: r.is_verified,
+    source: r.source_url,
+    leader: {
+      id: r.candidates.id,
+      name: r.candidates.full_name,
+      race: shapeRace(r.candidates.races, photoUrl),
+    },
+  }));
+}
+
 /** The signed-in person's profile and their own choices. Nobody else can read these. */
 export async function loadMine(user) {
   const own = (table, columns) => supabase.from(table).select(columns).eq('user_id', user.id).then(ok);

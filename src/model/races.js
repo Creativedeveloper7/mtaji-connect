@@ -1,6 +1,16 @@
 // Turns database rows into the race and candidate objects the screens use.
 
 export const FIELDS = ['Roads', 'Water', 'Health', 'Schools', 'Energy'];
+// How projects (track records) are sorted. The first five are also the fields leaders are scored on.
+export const PROJECT_TYPES = [
+  ...FIELDS,
+  'Housing',
+  'Agriculture',
+  'Security',
+  'Jobs and youth',
+  'Environment',
+  'Other',
+];
 export const INDICATORS = [
   'Development delivery',
   'Manifesto implementation',

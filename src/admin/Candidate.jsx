@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { photoUrl } from '../data/api.js';
-import { FIELDS, INDICATORS, MILESTONES } from '../model/races.js';
+import { FIELDS, INDICATORS, MILESTONES, PROJECT_TYPES } from '../model/races.js';
 import { RACE_PLACE, must, raceName, supabase, useAction, useLoad } from './data.js';
 import { Form, Loaded, Problem, Sure, Tag } from './ui.jsx';
 
@@ -11,12 +11,13 @@ const live = (r) => [r.is_published ? 'good' : 'warn', r.is_published ? 'Publish
 const LISTS = [
   {
     table: 'track_records',
-    title: 'Track Records',
-    add: 'Add Track Record',
+    title: 'Projects And Track Record',
+    note: 'Citizens can search these by name, type and leader.',
+    add: 'Add Project',
     staff: 'reviewer',
     fields: [
       { name: 'title', label: 'What was promised or done', required: true },
-      { name: 'category', label: 'Field', options: FIELDS },
+      { name: 'category', label: 'Type of project', options: PROJECT_TYPES },
       {
         name: 'status',
         label: 'Status',

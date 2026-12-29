@@ -26,6 +26,8 @@ export const INITIAL_STATE = {
   act: null,
   comm: false,
   pred: false,
+  projects: false,
+  want: null, // a leader to show once their race has loaded: { race, id }
   cmpOpen: false,
   cmpSel: [0, 1],
   locSheet: false,
